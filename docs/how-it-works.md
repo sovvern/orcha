@@ -1,9 +1,9 @@
 # How Orcha works
 
 ```
-browser  --(this computer only, secret per run)-->  Orcha server  --(MCP, sign-in)-->  T3 Code
-                                                        |--> Claude Code's logs (read only)
-                                                        |--> git (read only)
+window  --(this computer only, secret per run)-->  Orcha server  --(MCP, sign-in)-->  T3 Code
+                                                       |--> Claude Code's logs (read only)
+                                                       |--> git (read only)
 ```
 
 | Folder | Job |
@@ -14,11 +14,12 @@ browser  --(this computer only, secret per run)-->  Orcha server  --(MCP, sign-i
 | `src/connector/git/` | Commits, uncommitted work and diffs |
 | `src/server/` | Offers an `OrchaClient` to the browser over HTTP |
 | `src/client/` | The same `OrchaClient` in the browser, backed by that server |
-| `src/cli/` | The start command |
+| `src/desktop/` | The desktop app: runs the server and shows it in a window |
+| `src/cli/` | `npm start`, which does the same with a normal browser. For developers |
 
 ## The map
 
-Orcha asks T3 Code for the list of agents about every two seconds while a page is open. If the list is slow it asks less often, so it never keeps T3 Code busy, but never less than every 30 seconds. Branch, folder, first message and pull requests need one extra call per agent. Orcha makes it once, and again only when that agent changed, at most every ten seconds.
+Orcha asks T3 Code for the list of agents about every two seconds while its window is open. If the list is slow it asks less often, so it never keeps T3 Code busy, but never less than every 30 seconds. Branch, folder, first message and pull requests need one extra call per agent. Orcha makes it once, and again only when that agent changed, at most every ten seconds.
 
 **Who works for whom.** T3 Code reports the parent of delegated workers. For launched agents, the sender of the first message is taken as the parent. A forked conversation has no parent.
 
@@ -38,11 +39,20 @@ Logs are matched to an agent by its folder. When several agents use one folder, 
 
 A worker is compared with the branch of its parent, from the point where they split. Without a known parent branch, the repository's default branch is used. After a normal merge its commits still show. After a fast-forward merge git no longer knows which commits were the worker's, so none are shown. Agents that share a repository folder show no changes.
 
+## The window
+
+- The window is a browser page without access to Node or files, in Chromium's sandbox. It can only show Orcha's own address.
+- Links open in your normal browser, and only `https:` addresses and T3 Code's approval page on this computer. Everything else is blocked, whatever an agent writes.
+- The page may copy text when you click a copy button. It gets no other permission, such as reading the clipboard, notifications, camera or location.
+- Orcha prefers port 41739 and takes any free one if that is in use. View settings, such as folded teams, are kept per port.
+- The installed program cannot be started as plain Node, takes no debugging options for Node, and only runs its own packed code.
+- Uninstalling deletes `%LOCALAPPDATA%\Orcha`. Installing a newer version over an older one keeps it.
+
 ## Security
 
 - The server listens on `127.0.0.1` and checks the `Host` and `Origin` headers, so other computers and other websites cannot use it.
 - Every API request needs a secret made for that run. It is in the part of the address that browsers never send, and then in a request header. The app's own files are the only thing served without it. They contain nothing private.
-- Sign-in uses OAuth with PKCE, on T3 Code's own page. The token stays in the server, in `sign-in.json` in your user folder (`%LOCALAPPDATA%\Orcha`, `~/Library/Application Support/Orcha` or `~/.config/orcha`), readable only by you. It is not encrypted.
+- Sign-in uses OAuth with PKCE, on T3 Code's own page. The token stays in the server, in `sign-in.json` in `%LOCALAPPDATA%\Orcha`, which other people on the computer cannot read. It is not encrypted.
 - Orcha uses the narrower of what you chose in Orcha and what you approved in T3 Code. For read-only, the code itself is limited to reading.
 - git runs without a shell, with a time limit, with the repository's hooks and filter programs turned off, and only with commands that read.
 - Programs that already run under your own user account can read the token file and the address. Orcha cannot protect against those.

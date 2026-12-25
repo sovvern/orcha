@@ -179,7 +179,7 @@ export async function startServer({ client, appFolder, port = 0 }: ServerOptions
     res.setHeader("Cache-Control", "no-store");
     const site = req.headers["sec-fetch-site"];
     if (site !== undefined && site !== "same-origin" && site !== "none") return refuse(res, 403, "Other websites can't use Orcha.");
-    if (!hasSecret(req)) return refuse(res, 401, "Open Orcha from the link in your terminal.");
+    if (!hasSecret(req)) return refuse(res, 401, "This page is out of date. Open Orcha again.");
 
     const name = path.slice("/api/".length);
     const method = METHODS.get(name);
@@ -228,7 +228,7 @@ export async function startServer({ client, appFolder, port = 0 }: ServerOptions
   const handle = async (req: IncomingMessage, res: ServerResponse) => {
     for (const [name, value] of Object.entries(HEADERS)) res.setHeader(name, value);
     // Stops DNS rebinding, where another website's name is pointed at this computer.
-    if (req.headers.host !== host) return refuse(res, 403, "Open Orcha from the link in your terminal.");
+    if (req.headers.host !== host) return refuse(res, 403, "This page is out of date. Open Orcha again.");
     const { origin } = req.headers;
     if (origin === undefined ? req.method === "POST" : origin !== `http://${host}`) return refuse(res, 403, "Other websites can't use Orcha.");
 

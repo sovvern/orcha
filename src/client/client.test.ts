@@ -7,8 +7,8 @@ import type { ConnectionState, OrchaClient, Snapshot } from "../shared/contract"
 import { createHttpClient } from "./index";
 
 const FAST = { silenceMs: 5_000, firstRetryMs: 20, longestRetryMs: 40 };
-const STOPPED = "Orcha has stopped. Start it again from your terminal.";
-const OPEN_LINK = "Open Orcha from the link in your terminal.";
+const STOPPED = "Orcha has stopped. Close it and open it again.";
+const OPEN_LINK = "This page is out of date. Open Orcha again.";
 const SNAPSHOT: Snapshot = { capturedAt: "Olá 👋", access: "messaging", agents: [], usage: { today: null, partial: false, limits: [] } };
 const CONNECTED: ConnectionState = { kind: "connected", snapshot: SNAPSHOT };
 

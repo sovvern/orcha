@@ -1,7 +1,7 @@
 import type { ConnectionState, OrchaClient, Snapshot } from "../shared/contract";
 
-const STOPPED = "Orcha has stopped. Start it again from your terminal.";
-const OPEN_LINK = "Open Orcha from the link in your terminal.";
+const STOPPED = "Orcha has stopped. Close it and open it again.";
+const OPEN_LINK = "This page is out of date. Open Orcha again.";
 const STORAGE_KEY = "orcha-secret";
 /** Only tests change these. The server sends something at least every 15 seconds. */
 const TIMING = { silenceMs: 40_000, firstRetryMs: 500, longestRetryMs: 5_000 };
