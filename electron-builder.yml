@@ -1,0 +1,35 @@
+appId: orcha.desktop
+productName: Orcha
+directories:
+  output: release
+# The interface and the server are bundled into dist, so nothing else is needed.
+files:
+  - "!**/*"
+  - package.json
+  - dist/app/**
+  - dist/desktop/**
+electronLanguages: en-US
+publish: null
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  grantFileProtocolExtraPrivileges: false
+  enableCookieEncryption: true
+win:
+  target: nsis
+  icon: build/icon.ico
+nsis:
+  # For this person only, so Windows never asks for an administrator.
+  oneClick: true
+  perMachine: false
+  createDesktopShortcut: false
+  createStartMenuShortcut: true
+  shortcutName: Orcha
+  artifactName: Orcha Setup ${version}.${ext}
+  include: build/installer.nsh
+  # Both are only for updates, which Orcha does not have.
+  packElevateHelper: false
+  differentialPackage: false

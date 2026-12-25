@@ -1,14 +1,10 @@
 #!/usr/bin/env node
-import { existsSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { createGitReader } from "../connector/git";
-import { createT3Client } from "../connector/t3/client";
 import { findT3 } from "../connector/t3/runtime";
-import { createTokenStore, orchaFolder } from "../connector/t3/tokenStore";
-import { createUsageReader } from "../connector/usage";
-import { startServer } from "../server";
+import { orchaFolder } from "../connector/t3/tokenStore";
+import { portInUse, startOrcha } from "../server/start";
 import { openBrowser } from "./browser";
 
 const HELP = `Orcha shows your T3 Code agents as a live map in your browser.
@@ -25,11 +21,8 @@ async function main() {
 
   // The build puts this file in dist/cli and the app in dist/app.
   const appFolder = join(import.meta.dirname, "..", "app");
-  if (!existsSync(join(appFolder, "index.html"))) throw new Error("Orcha has not been built yet. Run: npm run build");
-
-  const client = createT3Client({ findT3, store: createTokenStore(), usage: createUsageReader(), git: createGitReader() });
-  const server = await startServer({ client, appFolder, port: options.port }).catch((error: NodeJS.ErrnoException) => {
-    throw error.code === "EADDRINUSE" ? new Error(`Port ${options.port} is already in use. Choose another one, or leave out --port.`) : error;
+  const server = await startOrcha(appFolder, orchaFolder(), options.port).catch((error) => {
+    throw portInUse(error) ? new Error(`Port ${options.port} is already in use. Choose another one, or leave out --port.`) : error;
   });
 
   const running = await findT3().then(answers, () => false);
@@ -38,7 +31,6 @@ async function main() {
   const page = options.open ? await openBrowser(server.url, orchaFolder()).catch(() => null) : null;
 
   const stop = () => {
-    client.close();
     void Promise.allSettled([server.close(), page && rm(page, { force: true })]).then(() => process.exit(0));
   };
   process.once("SIGINT", stop);
