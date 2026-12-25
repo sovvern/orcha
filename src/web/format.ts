@@ -8,7 +8,10 @@ export const STATUS_LABEL: Record<AgentStatus, string> = {
   idle: "Idle",
 };
 
-export const ROLE_LABEL: Record<AgentRole, string> = { lead: "Lead", manager: "Manager", worker: "Worker" };
+const ROLE_LABEL: Record<AgentRole, string> = { lead: "Lead", manager: "Manager", worker: "Worker" };
+
+/** An agent without a team or a parent is just an agent. */
+export const roleLabel = (role: AgentRole, hasTeam: boolean) => (role === "lead" && !hasTeam ? "Agent" : ROLE_LABEL[role]);
 
 const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 const relative = new Intl.RelativeTimeFormat("en", { numeric: "auto" });

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Orcha demo: approval page</title>
+    <style>
+      body { margin: 48px auto; max-width: 420px; padding: 0 24px; font: 15px/22px system-ui, sans-serif; color-scheme: light dark; }
+      form { display: grid; gap: 16px; margin-top: 24px; }
+      label { display: grid; gap: 4px; }
+      input, select, button { font: inherit; padding: 8px; }
+    </style>
+  </head>
+  <body>
+    <h1>Demo approval page</h1>
+    <p>This stands in for T3 Code’s own page while Orcha runs on demo data. Any code works and nothing is sent anywhere.</p>
+    <form>
+      <label>Sign-in code <input name="code" autocomplete="off" required /></label>
+      <label>What it may do
+        <select name="scope"><option>Auto</option><option>Read only</option><option>Full access</option></select>
+      </label>
+      <button>Approve</button>
+    </form>
+    <p role="status"></p>
+    <script>
+      const form = document.querySelector("form");
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const channel = new BroadcastChannel("orcha-demo-sign-in");
+        channel.postMessage(form.scope.value);
+        channel.close();
+        form.hidden = true;
+        document.querySelector("[role=status]").textContent = "Approved. You can go back to Orcha.";
+      });
+    </script>
+  </body>
+</html>
