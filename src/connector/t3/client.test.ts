@@ -336,7 +336,8 @@ test("goes back to signed out when T3 removed the access", async () => {
   await connect();
   fake.tokens.clear();
   await until("signed-out");
-  expect(await readdir(folder)).toEqual([]);
+  // The file goes just after the screen changes. T3 has already ended this sign-in, so the order does not matter.
+  await vi.waitFor(async () => expect(await readdir(folder)).toEqual([]));
 });
 
 test("keeps the last map while T3 is closed, and reconnects after a restart", async () => {
