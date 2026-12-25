@@ -27,8 +27,12 @@ process.on("unhandledRejection", fail);
 
 if (app.requestSingleInstanceLock()) {
   app.on("second-instance", () => {
-    if (window?.isMinimized()) window.restore();
-    window?.focus();
+    if (window === null) return;
+    if (window.isMinimized()) window.restore();
+    // Windows may refuse focus while the person works in another program. This still puts the window on top.
+    window.setAlwaysOnTop(true);
+    window.setAlwaysOnTop(false);
+    window.focus();
   });
   app.on("window-all-closed", () => app.quit());
   app.on("will-quit", () => void server?.close());
