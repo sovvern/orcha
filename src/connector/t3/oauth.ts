@@ -24,7 +24,10 @@ export interface SignInAttempt {
 }
 
 const random = () => randomBytes(32).toString("base64url");
-const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+const same = (a: string, b: string) => {
+  const [left, right] = [Buffer.from(a), Buffer.from(b)];
+  return left.length === right.length && timingSafeEqual(left, right);
+};
 
 /** OAuth with PKCE. T3's page sends the browser back to a one-time address on this computer. */
 export async function startSignIn(origin: string, access: Access): Promise<SignInAttempt> {
@@ -39,7 +42,6 @@ export async function startSignIn(origin: string, access: Access): Promise<SignI
 
   let host = "";
   const server = createServer((request, response) => {
-    const url = new URL(request.url ?? "/", `http://${host}`);
     const answer = (status: number, text: string) => {
       response.writeHead(status, {
         "content-type": "text/plain; charset=utf-8",
@@ -50,8 +52,10 @@ export async function startSignIn(origin: string, access: Access): Promise<SignI
       });
       response.end(text);
     };
+    // Any website can send requests here, so nothing in one may throw.
+    const url = URL.parse(request.url ?? "/", `http://${host}`);
+    if (request.method !== "GET" || request.headers.host !== host || url?.pathname !== "/callback") return answer(404, "Not found.");
     const query = url.searchParams;
-    if (request.method !== "GET" || request.headers.host !== host || url.pathname !== "/callback") return answer(404, "Not found.");
     const issuer = query.get("iss");
     if (!same(query.get("state") ?? "", state) || (issuer !== null && issuer !== origin)) return answer(400, "This sign-in link is out of date.");
     const received = query.get("code");

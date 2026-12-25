@@ -26,8 +26,15 @@ export function orchaFolder(platform = process.platform, env = process.env, home
 
 export function createTokenStore(folder = orchaFolder()): TokenStore {
   const file = join(folder, "sign-in.json");
+  // One at a time and in order, so that signing out during a save still ends with no file.
+  let queue: Promise<unknown> = Promise.resolve();
+  const inOrder = <T>(work: () => Promise<T>): Promise<T> => {
+    const result = queue.then(work);
+    queue = result.catch(() => {});
+    return result;
+  };
   return {
-    async load() {
+    load: () => inOrder(async () => {
       try {
         const saved = JSON.parse(await readFile(file, "utf8")) as Partial<StoredSignIn>;
         if (typeof saved.token !== "string" || typeof saved.expiresAt !== "number" || saved.expiresAt <= Date.now()) return null;
@@ -40,8 +47,8 @@ export function createTokenStore(folder = orchaFolder()): TokenStore {
       } catch {
         return null;
       }
-    },
-    async save(signIn) {
+    }),
+    save: (signIn) => inOrder(async () => {
       // Windows ignores these modes. There the folder inherits owner-only access from AppData.
       await mkdir(folder, { recursive: true, mode: 0o700 });
       await chmod(folder, 0o700);
@@ -49,9 +56,7 @@ export function createTokenStore(folder = orchaFolder()): TokenStore {
       await rm(draft, { force: true });
       await writeFile(draft, JSON.stringify(signIn), { mode: 0o600, flag: "wx" });
       await rename(draft, file);
-    },
-    async clear() {
-      await rm(file, { force: true });
-    },
+    }),
+    clear: () => inOrder(() => rm(file, { force: true })),
   };
 }

@@ -18,7 +18,7 @@ browser  --(this computer only, secret per run)-->  Orcha server  --(MCP, sign-i
 
 ## The map
 
-Orcha asks T3 Code for the list of agents about every two seconds while a page is open. If the list is slow it asks less often, so it never keeps T3 Code busy. Branch, folder, first message and pull requests need one extra call per agent. Orcha makes it once, and again only when that agent changed, at most every ten seconds.
+Orcha asks T3 Code for the list of agents about every two seconds while a page is open. If the list is slow it asks less often, so it never keeps T3 Code busy, but never less than every 30 seconds. Branch, folder, first message and pull requests need one extra call per agent. Orcha makes it once, and again only when that agent changed, at most every ten seconds.
 
 **Who works for whom.** T3 Code reports the parent of delegated workers. For launched agents, the sender of the first message is taken as the parent. A forked conversation has no parent.
 
@@ -30,13 +30,13 @@ Orcha asks T3 Code for the list of agents about every two seconds while a page i
 
 ## Tokens
 
-Logs are matched to an agent by its folder. When several agents use one folder, none of them gets a number. Orcha cannot see archived agents, and your own Claude Code sessions in the same folder look the same as the agent's, so numbers for an agent in the main project folder can include those.
+Logs are matched to an agent by its folder. When several agents use one folder, none of them gets a number, even if the others are no longer on the map. Orcha cannot see archived agents, and your own Claude Code sessions in the same folder look the same as the agent's, so numbers for an agent in the main project folder can include those.
 
 "Today" adds up every folder T3 Code agents use, shared ones too, since midnight. It is marked as partial when an agent with another provider was active today or a log could not be read.
 
 ## Code changes
 
-A worker is compared with the branch of its parent, from the point where they split. Without a known parent branch, the repository's default branch is used. After a normal merge its commits still show. After a fast-forward merge git no longer knows which commits were the worker's, so none are shown. Agents that share a folder show no changes.
+A worker is compared with the branch of its parent, from the point where they split. Without a known parent branch, the repository's default branch is used. After a normal merge its commits still show. After a fast-forward merge git no longer knows which commits were the worker's, so none are shown. Agents that share a repository folder show no changes.
 
 ## Security
 
@@ -44,5 +44,5 @@ A worker is compared with the branch of its parent, from the point where they sp
 - Every API request needs a secret made for that run. It is in the part of the address that browsers never send, and then in a request header. The app's own files are the only thing served without it. They contain nothing private.
 - Sign-in uses OAuth with PKCE, on T3 Code's own page. The token stays in the server, in `sign-in.json` in your user folder (`%LOCALAPPDATA%\Orcha`, `~/Library/Application Support/Orcha` or `~/.config/orcha`), readable only by you. It is not encrypted.
 - Orcha uses the narrower of what you chose in Orcha and what you approved in T3 Code. For read-only, the code itself is limited to reading.
-- git runs without a shell, with a time limit, and is never allowed to write.
+- git runs without a shell, with a time limit, with the repository's hooks and filter programs turned off, and only with commands that read.
 - Programs that already run under your own user account can read the token file and the address. Orcha cannot protect against those.

@@ -30,22 +30,30 @@ export function buildTeam(
   threads: readonly Thread[],
   details: ReadonlyMap<string, Details>,
   projects: ReadonlyMap<string, Project>,
-  isRepository: (folder: string) => boolean,
+  /** The folder of the repository a folder is in. null when there is none. */
+  repositoryOf: (folder: string) => string | null,
   now = Date.now(),
 ): Team {
   const parents = findParents(threads, details);
 
   const folders = new Map<string, string>();
+  const repositories = new Map<string, string>();
   const users = new Map<string, number>();
+  const use = (key: string) => users.set(key, (users.get(key) ?? 0) + 1);
   for (const thread of threads) {
     const folder = details.get(thread.threadId)?.worktreePath ?? projects.get(thread.projectId)?.workspaceRoot;
     if (!folder) continue;
     folders.set(thread.threadId, folder);
-    if (!thread.readOnly) users.set(folderKey(folder), (users.get(folderKey(folder)) ?? 0) + 1);
+    const repository = repositoryOf(folder);
+    if (repository !== null) repositories.set(thread.threadId, repository);
+    if (thread.readOnly) continue;
+    use(`folder ${folderKey(folder)}`);
+    if (repository !== null) use(`repository ${folderKey(repository)}`);
   }
-  const alone = (thread: Thread) => {
-    const folder = folders.get(thread.threadId);
-    return folder !== undefined && !thread.readOnly && users.get(folderKey(folder)) === 1;
+  // Tokens belong to a folder, changes to a whole repository.
+  const alone = (thread: Thread, kind: "folder" | "repository") => {
+    const place = (kind === "folder" ? folders : repositories).get(thread.threadId);
+    return place !== undefined && !thread.readOnly && users.get(`${kind} ${folderKey(place)}`) === 1;
   };
 
   // Subagents inside a session do not turn their parent into a manager.
@@ -66,7 +74,6 @@ export function buildTeam(
       const id = thread.threadId;
       const detail = details.get(id);
       const parent = parents.get(id);
-      const folder = folders.get(id);
       const status = statusOf(thread);
       return {
         id,
@@ -80,7 +87,7 @@ export function buildTeam(
         model: thread.model,
         canMessage: !thread.readOnly,
         branch: detail?.branch ?? null,
-        changes: folder === undefined || !isRepository(folder) ? "none" : alone(thread) ? "own" : "shared",
+        changes: !repositories.has(id) ? "none" : alone(thread, "repository") ? "own" : "shared",
         tokens: null,
         pullRequests: detail?.pullRequests ?? [],
         updatedAt: thread.updatedAt,
@@ -91,7 +98,7 @@ export function buildTeam(
     agents,
     folders,
     usage: {
-      own: new Map(threads.filter(alone).map((thread) => [thread.threadId, folders.get(thread.threadId)!])),
+      own: new Map(threads.filter((thread) => isClaude(thread) && alone(thread, "folder")).map((thread) => [thread.threadId, folders.get(thread.threadId)!])),
       folders: [...new Set(folders.values())],
     },
   };
@@ -121,6 +128,9 @@ function findParents(threads: readonly Thread[], details: ReadonlyMap<string, De
   }
   return parents;
 }
+
+/** Only Claude Code writes the logs that tokens are counted from. */
+export const isClaude = (thread: Thread) => /claude/i.test(thread.providerInstanceId);
 
 export function statusOf(thread: Thread): AgentStatus {
   if (thread.waitingForInput) return "needs-you";

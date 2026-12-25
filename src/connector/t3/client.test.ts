@@ -1,4 +1,5 @@
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -154,6 +155,89 @@ test("a sign-in that cannot start leaves the existing connection alone", async (
   await until("disconnected");
   running = true;
   await until("connected");
+});
+
+test("strange requests to the sign-in address are refused without harm", async () => {
+  start();
+  await client.signIn("messaging");
+  const { url } = await link();
+  const back = new URL(new URL(url).searchParams.get("redirect_uri")!);
+  for (const path of ["//", `/callback?state=${encodeURIComponent("é".repeat(43))}`, "/callback"]) {
+    const status = await new Promise((resolve, reject) => {
+      request({ host: back.hostname, port: back.port, path }, (response) => resolve(response.resume().statusCode)).once("error", reject).end();
+    });
+    expect(status).toBeGreaterThanOrEqual(400);
+  }
+  await fetch(fake.decide(url, true));
+  await until("connected");
+});
+
+test("a look at T3 that began earlier does not replace the sign-in link", async () => {
+  await connect("read-only");
+  const starting = client.signIn("messaging");
+  const leave = client.subscribe(() => {});
+  await starting;
+  leave();
+  await link();
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  expect(state().kind).toBe("signed-out");
+});
+
+test("a declined change of access while T3 is closed goes back to the earlier connection", async () => {
+  await connect("read-only");
+  await client.signIn("messaging");
+  const { url } = await link();
+  running = false;
+  await fetch(fake.decide(url, false));
+  await until("disconnected");
+  running = true;
+  expect((await until("connected")).snapshot.access).toBe("read-only");
+});
+
+test("signing out while a new sign-in is being saved ends signed out", async () => {
+  const slow = createTokenStore(folder);
+  let saving!: () => void;
+  const started = new Promise<void>((resolve) => (saving = resolve));
+  client.close();
+  client = createT3Client({
+    findT3: async () => fake.origin,
+    store: { ...slow, save: (signIn) => (saving(), slow.save(signIn)) },
+    usage,
+    git,
+    interval: 10,
+  });
+  start();
+  await client.signIn("messaging");
+  await fetch(fake.decide((await link()).url, true));
+  await started;
+  await client.signOut();
+  expect(state()).toEqual({ kind: "signed-out", signIn: null });
+  expect(await readdir(folder)).toEqual([]);
+  expect(fake.tokens.size).toBe(0);
+  await expect(client.changes("lead")).rejects.toThrow("no longer on the map");
+});
+
+test("one refused look is not the end of a sign-in", async () => {
+  await connect();
+  const [token] = fake.tokens;
+  fake.refuseOnce = true;
+  await vi.waitFor(() => expect(fake.refuseOnce).toBe(false));
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  expect(state().kind).toBe("connected");
+  expect([...fake.tokens]).toEqual([token]);
+});
+
+test("notices an agent that moved between two pages", async () => {
+  fake.moveOnce = true;
+  expect((await connect()).agents).toHaveLength(3);
+});
+
+test("notices a merged pull request although the agent itself did not change", async () => {
+  const pull = { repository: "o/r", number: 4, title: "Basket", url: "https://example.com/4" };
+  fake.threads[0] = { ...fake.threads[0]!, pullRequestCount: 1, openPullRequestCount: 1, pulls: [{ ...pull, state: "open" }] };
+  await connect();
+  fake.threads[0] = { ...fake.threads[0]!, openPullRequestCount: 0, pulls: [{ ...pull, state: "merged" }] };
+  await vi.waitFor(() => expect((state() as { snapshot: Snapshot }).snapshot.agents[0]!.pullRequests[0]!.state).toBe("merged"));
 });
 
 test("signing out revokes the token and deletes it", async () => {

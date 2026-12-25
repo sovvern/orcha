@@ -87,7 +87,7 @@ const readParts = async (mcp: McpClient, threadId: string, requestId: string) =>
   (await mcp.call<{ questions: readonly PendingQuestion[] }>("t3_pending_request", { action: "read", threadId, requestId }).catch(gone)).questions;
 
 const gone = (error: unknown): never => {
-  throw error instanceof RefusedError ? new Error(GONE) : error;
+  throw error instanceof RefusedError && error.code === "invalid_request" ? new Error(GONE) : error;
 };
 
 /** T3 wants option values where an option has one, a list only for multiple choice, and typed text on its own. */
@@ -103,6 +103,7 @@ function answerFor(part: PendingQuestion, given: readonly string[]): string | re
     if (part.allowCustomAnswer === false) throw new Error("Choose one of the listed answers.");
     return chosen.join(", ");
   }
+  if (part.multiSelect && chosen.length < (part.minSelections ?? 1)) throw new Error(`Choose at least ${part.minSelections} answers.`);
   const values = chosen.map((text) => optionFor(text)!.value ?? text);
   return part.multiSelect ? values : values[0]!;
 }

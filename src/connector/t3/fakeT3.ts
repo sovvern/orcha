@@ -57,6 +57,10 @@ export async function startFakeT3() {
     textPage: 20_000,
     listPage: 2,
     stream: false,
+    /** Answers the next call as if the sign-in were invalid. */
+    refuseOnce: false,
+    /** Moves the last thread to the front after the first page, as an update there would. */
+    moveOnce: false,
     sendFailure: null as { code: string; message: string } | null,
     /** What T3's page does when the person approves or declines. Returns the address it sends the browser to. */
     decide(url: string, approve: boolean, changes: Record<string, string> = {}) {
@@ -94,7 +98,10 @@ export async function startFakeT3() {
       const from = Number(input.cursor ?? 0);
       const rows = fake.threads.slice(from, from + fake.listPage);
       const next = from + fake.listPage;
-      return ok({ threads: rows, nextCursor: next < fake.threads.length ? next : null, total: fake.threads.length });
+      const answer = ok({ threads: rows, nextCursor: next < fake.threads.length ? next : null, total: fake.threads.length });
+      if (fake.moveOnce) fake.threads.unshift(fake.threads.pop()!);
+      fake.moveOnce = false;
+      return answer;
     }
     const found = fake.threads.find((candidate) => candidate.threadId === input.threadId);
     if (!found) return refuse("thread_not_found", "No such thread.");
@@ -148,6 +155,10 @@ export async function startFakeT3() {
       return reply(200, { access_token: fake.newToken(), token_type: "Bearer", expires_in: 3600, scope: fake.scope });
     }
     if (request.url !== "/mcp") return reply(404);
+    if (fake.refuseOnce) {
+      fake.refuseOnce = false;
+      return reply(401, {});
+    }
     if (!fake.tokens.has((request.headers.authorization ?? "").replace("Bearer ", ""))) return reply(401, { error: "invalid_mcp_credential" });
     const message = JSON.parse(body);
     if (message.method === "initialize") {

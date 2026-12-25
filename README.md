@@ -46,7 +46,7 @@ To remove the access, sign out in Orcha, or remove Orcha in T3 Code under **Sett
 - **Approvals** can only be given in T3 Code. Orcha tells you which agent is waiting.
 - **Messages** you send from Orcha appear in T3 Code as sent by an agent. A message to a worker also wakes its manager.
 - **Finished agents** leave the map after a day without activity.
-- **Tokens** come from Claude Code's logs on this computer. Agents that share a folder, or use another provider, show no number, because Orcha does not guess.
+- **Tokens** come from Claude Code's logs on this computer. An agent shows no number if it uses another provider, or if another agent uses the same folder, even an older one that is no longer on the map. Orcha does not guess. The same goes for code changes.
 - **Usage limits** are not shown, because there is no official source for them on your computer.
 
 ## Privacy

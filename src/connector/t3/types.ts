@@ -12,8 +12,8 @@ export interface Thread {
   readonly relationshipToParent: "fork" | "subagent" | null;
   /** Set for subagents that run inside their parent's session. */
   readonly readOnly?: boolean;
-  readonly pullRequests?: readonly ThreadPullRequest[];
   readonly pullRequestCount?: number;
+  readonly openPullRequestCount?: number;
   readonly updatedAt: string;
 }
 
@@ -72,6 +72,7 @@ export interface PendingQuestion {
   readonly question: string;
   readonly options: readonly { readonly label: string; readonly description: string; readonly value?: string }[];
   readonly multiSelect?: boolean;
+  readonly minSelections?: number;
   readonly allowCustomAnswer?: boolean;
   readonly required?: boolean;
 }

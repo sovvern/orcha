@@ -7,6 +7,8 @@ const NOW = Date.parse("2026-03-10T12:00:00.000Z");
 const ago = (hours: number) => new Date(NOW - hours * 3_600_000).toISOString();
 const projects = new Map([["p1", { id: "p1", title: "Shop", workspaceRoot: "C:\\work\\shop" }]]);
 
+const repositoryOf = (folder: string) => folder.replace(/[/]sub$/, "");
+
 function build(threads: Thread[], senders: Record<string, string> = {}, more: Record<string, Partial<Details>> = {}) {
   const details = new Map(
     threads.map(({ threadId }) => [
@@ -14,7 +16,7 @@ function build(threads: Thread[], senders: Record<string, string> = {}, more: Re
       { sender: senders[threadId] ?? null, branch: null, worktreePath: `/work/${threadId}`, hasQuestion: false, pullRequests: [], ...more[threadId] },
     ]),
   );
-  const team = buildTeam(threads, details, projects, () => true, NOW);
+  const team = buildTeam(threads, details, projects, repositoryOf, NOW);
   return { team, agent: (id: string) => team.agents.find((agent) => agent.id === id) };
 }
 const worker = (id: string, parentThreadId: string, changes = {}) => thread(id, { parentThreadId, relationshipToParent: "subagent", updatedAt: ago(0), ...changes });
@@ -70,4 +72,12 @@ test("a shared folder is never attributed to one agent, even when the other one 
   expect(agent("a")!.changes).toBe("shared");
   expect(agent("c")!.changes).toBe("own");
   expect([...team.usage.own]).toEqual([["c", "/work/c"]]);
+});
+
+test("agents in one repository share its changes, and only Claude agents get tokens from Claude's logs", () => {
+  const { team, agent } = build([thread("a", { updatedAt: ago(0) }), thread("b", { updatedAt: ago(0) }), thread("c", { providerInstanceId: "codex", updatedAt: ago(0) })], {}, { b: { worktreePath: "/work/a/sub" } });
+  expect(agent("a")!.changes).toBe("shared");
+  expect(agent("b")!.changes).toBe("shared");
+  expect(agent("c")!.changes).toBe("own");
+  expect([...team.usage.own.keys()]).toEqual(["a", "b"]);
 });

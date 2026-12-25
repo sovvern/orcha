@@ -11,7 +11,7 @@ export function t3Command(home = homedir(), path = process.env.PATH ?? "", windo
   const full = inFolder(join(home, ".t3", "bin"));
   if (!full) return "t3";
   // PowerShell on Windows, sh elsewhere. Single quotes keep every character as it is in both.
-  return windows ? `& '${full.replaceAll("'", "''")}'` : `'${full.replaceAll("'", "'\''")}'`;
+  return windows ? `& '${full.replaceAll("'", "''")}'` : `'${full.replaceAll("'", "'\\''")}'`;
 }
 
 function isProgram(file: string): boolean {

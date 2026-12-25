@@ -56,7 +56,10 @@ function environment(settings: readonly (readonly [string, string])[]): NodeJS.P
 function gitIn(folder: string, settings: readonly (readonly [string, string])[] = []): Git {
   const env = environment(settings);
   const always = [
-    "--no-pager", "-C", folder, "-c", "core.fsmonitor=false", "-c", "core.quotepath=off", "-c", "log.showSignature=false",
+    "--no-pager", "-C", folder, "-c", "core.fsmonitor=false",
+    // Without these, comparing files can rewrite the index and run the repository's hook for that.
+    "-c", "diff.autoRefreshIndex=false", "-c", "core.hooksPath=/dev/null",
+    "-c", "core.quotepath=off", "-c", "log.showSignature=false",
     "-c", "log.showRoot=true", "-c", "i18n.logOutputEncoding=UTF-8", "-c", "diff.suppressBlankEmpty=false",
   ];
   return (args, limit = LIST_BYTES) =>

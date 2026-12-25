@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -309,4 +309,18 @@ describe("folders", () => {
       delete process.env["GIT_DIR"];
     }
   });
+});
+
+it("looking never rewrites the index or runs a hook", async () => {
+  commit("One", { "a.txt": "one", "b.txt": "one" });
+  put("b.txt", "two");
+  put(".git/hooks/post-index-change", "#!/bin/sh\ntouch hook-ran\n");
+  chmodSync(join(repo, ".git/hooks/post-index-change"), 0o755);
+  // Same contents with a new time: git would like to note that down.
+  utimesSync(join(repo, "a.txt"), new Date(0), new Date(0));
+  const before = readFileSync(join(repo, ".git/index"));
+  await changes();
+  await diff("uncommitted", "b.txt");
+  expect(readFileSync(join(repo, ".git/index")).equals(before)).toBe(true);
+  expect(existsSync(join(repo, "hook-ran"))).toBe(false);
 });

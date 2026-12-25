@@ -22,6 +22,11 @@ test("is plain when the terminal can find it, or when it is nowhere", () => {
   expect(t3Command(join(root, "empty"), "")).toBe("t3");
 });
 
+test("quotes for sh on macOS and Linux", async () => {
+  await writeFile(join(bin, "t3"), "", { mode: 0o755 });
+  expect(t3Command(root, "", false)).toBe(`'${join(bin, "t3").replace("'", String.raw`'\''`)}'`);
+});
+
 test("the full path runs as pasted, even with spaces and quotes in the home folder", { timeout: 30_000 }, () => {
   const pasted = `${t3Command(root, "")} auth pairing create --ttl 15m --scope orchestration:read`;
   const output = windows

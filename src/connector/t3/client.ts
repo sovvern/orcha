@@ -4,11 +4,11 @@ import { dirname, join } from "node:path";
 import type { Access, Agent, ConnectionState, OrchaClient, PullRequest, SignIn, Snapshot, UsageSummary } from "../../shared/contract";
 import type { createGitReader } from "../git";
 import type { createUsageReader, UsageResult } from "../usage";
-import { buildTeam, type Details, type Team } from "./agents";
+import { buildTeam, type Details, isClaude, type Team } from "./agents";
 import { readMessages, readQuestions, sendAnswer } from "./conversation";
 import { createMcpClient, type McpClient, RefusedError, SignedOutError } from "./mcp";
 import { codeCommand, revoke, type SignInAttempt, startSignIn } from "./oauth";
-import { type FindT3, NOT_RUNNING } from "./runtime";
+import type { FindT3 } from "./runtime";
 import type { StoredSignIn, TokenStore } from "./tokenStore";
 import type { Project, ProjectList, Thread, ThreadList, ThreadPullRequest, ThreadRead } from "./types";
 
@@ -30,6 +30,8 @@ const USAGE_INTERVAL = 5_000;
 const PROJECTS_INTERVAL = 60_000;
 /** A working agent changes every second, but its branch and folder hardly ever do. */
 const DETAILS_INTERVAL = 10_000;
+const LONGEST_PAUSE = 30_000;
+const NO_TEAM: Team = { agents: [], folders: new Map(), usage: { own: new Map(), folders: [] } };
 const READERS = 6;
 const READ_ONLY = "Orcha is connected as read-only.";
 
@@ -46,7 +48,7 @@ export function createT3Client({ findT3, store, usage, git, interval = 2_000 }: 
   let last: Snapshot | null = null;
   let connection: { readonly signedIn: StoredSignIn; readonly origin: string; readonly mcp: McpClient } | null = null;
   let attempt: SignInAttempt | null = null;
-  let team: Team = { agents: [], folders: new Map(), usage: { own: new Map(), folders: [] } };
+  let team = NO_TEAM;
   let titles = new Map<string, string>();
   let details = new Map<string, CachedDetails>();
   let projects = new Map<string, Project>();
@@ -60,6 +62,8 @@ export function createT3Client({ findT3, store, usage, git, interval = 2_000 }: 
   let era = 0;
   let polling: Promise<void> | null = null;
   let closed = false;
+  /** How often in a row T3 did not accept the sign-in. */
+  let rejections = 0;
 
   const publish = (next: ConnectionState) => {
     if (JSON.stringify(comparable(next)) === JSON.stringify(comparable(state))) return;
@@ -77,6 +81,11 @@ export function createT3Client({ findT3, store, usage, git, interval = 2_000 }: 
   const forget = () => {
     connection = null;
     last = null;
+    rejections = 0;
+    team = NO_TEAM;
+    titles = new Map();
+    used = null;
+    usageReadAt = 0;
     details = new Map();
     projects = new Map();
     projectsReadAt = 0;
@@ -109,23 +118,26 @@ export function createT3Client({ findT3, store, usage, git, interval = 2_000 }: 
       }
       await refreshDetails(mcp, threads, details);
       if (!current()) return;
+      rejections = 0;
       const known = threads.filter((thread) => details.has(thread.threadId));
       titles = new Map(threads.map((thread) => [thread.threadId, thread.title]));
-      team = buildTeam(known, new Map([...details].map(([id, cached]) => [id, cached.details])), projects, isRepository);
+      team = buildTeam(known, new Map([...details].map(([id, cached]) => [id, cached.details])), projects, repositoryOf);
       const today = new Date().setHours(0, 0, 0, 0);
-      otherProviders = known.some((thread) => !thread.readOnly && !/claude/i.test(thread.providerInstanceId) && Date.parse(thread.updatedAt) >= today);
+      otherProviders = known.some((thread) => !thread.readOnly && !isClaude(thread) && Date.parse(thread.updatedAt) >= today);
       publishTeam(signedIn.access);
       // Large logs take a while the first time, and the map should not wait for them.
       void refreshUsage(started);
     } catch (error) {
       if (!current()) return;
       if (error instanceof SignedOutError) {
-        // Only T3 itself refusing the sign-in ends it. Nothing saved means there is nothing to remove.
+        // T3 also answers like this when its own check fails for a moment, so ask twice.
+        if (connection !== null && ++rejections < 2) return;
         if (connection !== null) await store.clear();
+        if (!current()) return;
         forget();
         publish({ kind: "signed-out", signIn: null });
       } else {
-        publish({ kind: "disconnected", reason: error instanceof Error ? error.message : NOT_RUNNING, last });
+        publish({ kind: "disconnected", reason: error instanceof RefusedError ? "T3 Code gave an unexpected answer." : (error as Error).message, last });
       }
     }
   };
@@ -158,7 +170,7 @@ export function createT3Client({ findT3, store, usage, git, interval = 2_000 }: 
     polling = poll().finally(() => {
       polling = null;
       // Never keep T3 busy for more than about a tenth of the time.
-      schedule(Math.max(interval, (Date.now() - began) * 10));
+      schedule(Math.min(LONGEST_PAUSE, Math.max(interval, (Date.now() - began) * 10)));
     });
   };
   /** Look again right after a change the person made, once any look already under way is over. */
@@ -178,38 +190,38 @@ export function createT3Client({ findT3, store, usage, git, interval = 2_000 }: 
       next = await startSignIn(origin, access);
     } catch (error) {
       if (started === era) {
-        // Nothing changed: an earlier connection carries on, and a cancelled link disappears.
-        if (state.kind === "signed-out") publish({ kind: "signed-out", signIn: null });
-        else schedule(0);
+        // An earlier connection carries on. Without one, a cancelled link disappears.
+        if (state.kind === "signed-out") publish(connection === null ? { kind: "signed-out", signIn: null } : { kind: "connecting" });
+        refreshSoon();
       }
       throw error;
     }
     if (started !== era || closed) return next.cancel();
     attempt = next;
+    // A look that began while the link was being made must not replace it.
+    era++;
     const signIn: SignIn = { access, url: next.url, codeCommand: codeCommand(access), problem };
     publish({ kind: "signed-out", signIn });
     next.result.then(
       async (signedIn) => {
         if (attempt !== next) return void revoke(origin, signedIn.token).catch(() => {});
-        const previous = connection?.signedIn ?? (await store.load());
-        // If it cannot be saved, it still works until Orcha stops.
-        await store.save(signedIn).catch(() => {});
+        const previous = connection ? Promise.resolve(connection.signedIn) : store.load();
         attempt = null;
         era++;
         forget();
         connection = { signedIn, origin, mcp: createMcpClient(origin, signedIn.token) };
         publish({ kind: "connecting" });
         refreshSoon();
-        if (previous) revoke(origin, previous.token).catch(() => {});
+        // If it cannot be saved, it still works until Orcha stops.
+        await store.save(signedIn).catch(() => {});
+        const old = await previous;
+        if (old) await revoke(origin, old.token);
       },
       async (error: Error) => {
-        if (attempt !== next) return;
-        attempt = null;
-        await beginSignIn(access, error.message);
+        if (attempt === next) await beginSignIn(access, error.message);
       },
     ).catch(() => {
-      attempt = null;
-      publish({ kind: "signed-out", signIn: null });
+      // Either T3 is closed, which `beginSignIn` has shown, or an old sign-in stays listed in T3 until it expires.
     });
   };
 
@@ -256,6 +268,8 @@ export function createT3Client({ findT3, store, usage, git, interval = 2_000 }: 
       clearTimeout(timer);
       const signedIn = connection?.signedIn ?? (await store.load());
       await store.clear();
+      // A look that began in the meantime may have read the sign-in just before it was removed.
+      era++;
       forget();
       publish({ kind: "signed-out", signIn: null });
       if (signedIn === null) return;
@@ -266,29 +280,22 @@ export function createT3Client({ findT3, store, usage, git, interval = 2_000 }: 
       }
     },
     async questions(id) {
-      return agent(id).waitingFor === "question" ? readQuestions(connected().mcp, id) : [];
+      return agent(id).waitingFor === "question" ? readQuestions(connected().mcp, id).catch(explain) : [];
     },
     async answer(id, questionId, answers) {
       const { mcp } = writable();
-      await sendAnswer(mcp, agent(id).id, questionId, answers);
+      await sendAnswer(mcp, agent(id).id, questionId, answers).catch(explain);
       refreshSoon();
     },
     async messages(id) {
-      return readMessages(connected().mcp, agent(id).id, (sender) => titles.get(sender) ?? null);
+      return readMessages(connected().mcp, agent(id).id, (sender) => titles.get(sender) ?? null).catch(explain);
     },
     async sendMessage(id, text) {
-      const { mcp, signedIn } = writable();
+      const { mcp } = writable();
       if (!agent(id).canMessage) throw new Error("This agent runs inside its manager. Message the manager instead.");
       const message = text.trim();
       if (!message) throw new Error("Write a message first.");
-      try {
-        await mcp.call("t3_thread_send", { threadId: id, message, mode: "auto", clientRequestId: crypto.randomUUID() });
-      } catch (error) {
-        if (error instanceof RefusedError && error.code.endsWith("escalation_denied") && !signedIn.full) {
-          throw new Error("This agent has more access than Orcha was given. Sign in again and choose Full access on T3 Code's page to message it.");
-        }
-        throw error;
-      }
+      await mcp.call("t3_thread_send", { threadId: id, message, mode: "auto", clientRequestId: crypto.randomUUID() }).catch(explain);
       refreshSoon();
     },
     async changes(id) {
@@ -316,15 +323,33 @@ const comparable = (state: ConnectionState) => {
   return state;
 };
 
+/** T3's own wording is meant for agents and can contain ids. */
+const explain = (error: unknown): never => {
+  if (!(error instanceof RefusedError)) throw error;
+  if (error.code.endsWith("escalation_denied")) {
+    throw new Error("This agent has more access than Orcha was given. Sign in again and choose Full access on T3 Code's page.");
+  }
+  if (error.code === "thread_not_found") throw new Error("This agent no longer exists.");
+  throw new Error("T3 Code didn't accept this for this agent right now. Open T3 Code to see why.");
+};
+
 async function listThreads(mcp: McpClient): Promise<readonly Thread[]> {
+  const first = await listOnce(mcp);
+  // An agent that changes between two pages moves to the first one and is missed. A second look finds it.
+  return (first.complete ? first : await listOnce(mcp)).threads;
+}
+
+async function listOnce(mcp: McpClient): Promise<{ threads: readonly Thread[]; complete: boolean }> {
   const found = new Map<string, Thread>();
   let cursor: number | null = 0;
+  let total = 0;
   while (cursor !== null) {
     const page: ThreadList = await mcp.call("t3_thread_list", { allProjects: true, includeSubagents: true, limit: 100, cursor });
     for (const thread of page.threads) found.set(thread.threadId, thread);
     cursor = page.nextCursor;
+    total = page.total;
   }
-  return [...found.values()];
+  return { threads: [...found.values()], complete: found.size >= total };
 }
 
 async function listProjects(mcp: McpClient): Promise<Map<string, Project>> {
@@ -369,7 +394,7 @@ async function refreshDetails(mcp: McpClient, threads: readonly Thread[], cache:
             sender: known?.sender ?? (first?.type === "user_message" && first.visibility === "local" ? (first.senderThreadId ?? null) : null),
             branch: read.thread.branch,
             worktreePath: read.thread.worktreePath,
-            hasQuestion: (read.thread.pendingQuestionRequestIds ?? []).length > 0,
+            hasQuestion: thread.waitingForInput === true && (await asksQuestion(mcp, read, id)),
             pullRequests: await readPullRequests(mcp, thread, known?.pullRequests ?? []),
           },
         });
@@ -382,7 +407,13 @@ async function refreshDetails(mcp: McpClient, threads: readonly Thread[], cache:
   await Promise.all(Array.from({ length: READERS }, readNext));
 }
 
-const stateOf = (thread: Thread) => `${thread.status} ${thread.waitingForInput === true} ${thread.pullRequestCount ?? 0}`;
+const stateOf = (thread: Thread) => [thread.status, thread.waitingForInput === true, thread.pullRequestCount, thread.openPullRequestCount].join(" ");
+
+/** Some providers' questions are missing from the thread itself. Approvals are in neither place. */
+async function asksQuestion(mcp: McpClient, read: ThreadRead, threadId: string): Promise<boolean> {
+  if (read.thread.pendingQuestionRequestIds?.length) return true;
+  return (await mcp.call<{ requestIds: readonly string[] }>("t3_pending_request", { action: "list", threadId })).requestIds.length > 0;
+}
 
 async function readPullRequests(mcp: McpClient, thread: Thread, known: readonly PullRequest[]): Promise<readonly PullRequest[]> {
   if (!thread.pullRequestCount) return [];
@@ -397,8 +428,9 @@ async function readPullRequests(mcp: McpClient, thread: Thread, known: readonly 
   }
 }
 
-function isRepository(folder: string): boolean {
-  return gitEntry(folder) !== null;
+function repositoryOf(folder: string): string | null {
+  const entry = gitEntry(folder);
+  return entry === null ? null : dirname(entry);
 }
 
 function gitEntry(folder: string): string | null {
