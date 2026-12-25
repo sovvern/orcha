@@ -46,6 +46,10 @@ export function App({ createClient }: { createClient: (demo: Scenario | null) =>
 
   const snapshot = connection.kind === "connected" ? connection.snapshot : connection.kind === "disconnected" ? connection.last : null;
   const agents = useMemo(() => steady(snapshot?.agents ?? [], seen.current), [snapshot]);
+  const waiting = agents.filter((a) => a.status === "needs-you").length;
+  useEffect(() => {
+    document.title = waiting === 0 ? "Orcha" : `Orcha (${waiting} ${waiting === 1 ? "needs" : "need"} you)`;
+  }, [waiting]);
   const wantedAgent = params.get("agent");
   const selected = agents.find((a) => a.id === wantedAgent) ?? null;
   const map = useRef<MapHandle>(null);
@@ -111,7 +115,7 @@ export function App({ createClient }: { createClient: (demo: Scenario | null) =>
               {snapshot ? (
                 <><h2>No agents yet</h2><p>Start a thread in T3 Code and it will appear here.</p></>
               ) : connection.kind === "disconnected" ? (
-                <><h2>Not connected to T3 Code</h2><p>{connection.reason}</p><p>Orcha keeps trying, so you don’t need to reload. Your agents appear here once it connects.</p></>
+                <><h2>Not connected to T3 Code</h2><p>{connection.reason}</p><p>Orcha keeps trying by itself. Your agents appear here once it connects.</p></>
               ) : (
                 <p>Connecting to T3 Code…</p>
               )}

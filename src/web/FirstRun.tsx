@@ -63,13 +63,9 @@ function Code({ signIn, onNext }: { signIn: SignIn; onNext: () => void }) {
         <button type="button" className={copy === "no" ? "button primary" : "button"} onClick={() => void onCopy()}>{copy === "copied" ? "Copied" : "Copy command"}</button>
         <span className="sr-only" role="status">{copy === "copied" ? "Copied" : ""}</span>
       </div>
-      {copy === "refused" ? <p role="alert">Your browser didn’t allow copying. The command is selected, so press Ctrl+C, or Cmd+C on a Mac.</p> : null}
-      <p>Then open a terminal, paste the command and press Enter.</p>
-      <ul>
-        <li>On Windows, press the Windows key, type PowerShell and press Enter. Paste with Ctrl+V.</li>
-        <li>On a Mac, press Cmd+Space, type Terminal and press Return. Paste with Cmd+V.</li>
-      </ul>
-      <p>A code appears in the terminal. {lifetime ? `It works for ${lifetime}. ` : ""}Leave that window open. The code is for T3 Code’s page in the next step, not for Orcha.</p>
+      {copy === "refused" ? <p role="alert">The command couldn’t be copied. It is selected, so press Ctrl+C.</p> : null}
+      <p>Then press the Windows key, type PowerShell and press Enter. A window opens. Paste the command there with Ctrl+V and press Enter.</p>
+      <p>A code appears in that window. {lifetime ? `It works for ${lifetime}. ` : ""}Leave the window open. The code is for T3 Code’s page in the next step, not for Orcha.</p>
       <div className="setup-actions">
         <button type="button" className={copy === "no" ? "button" : "button primary"} onClick={onNext}>I have a code</button>
       </div>
@@ -94,7 +90,7 @@ function Approve({ signIn, onNext, onCode }: { signIn: SignIn; onNext: () => voi
         <a className={opened ? "button" : "button primary"} href={signIn.url} target="_blank" rel="noreferrer" onClick={() => setOpened(true)}>Open T3 Code’s page</a>
         <button type="button" className={opened ? "button primary" : "button"} onClick={onNext}>I’ve approved it</button>
       </div>
-      <p className="quiet">The page opens in a new tab. Use it on this computer. If it doesn’t accept your code, <button type="button" className="link" onClick={onCode}>get a new code</button>.</p>
+      <p className="quiet">The page opens in your browser. When you have approved, come back to this window. If the page doesn’t accept your code, <button type="button" className="link" onClick={onCode}>get a new code</button>.</p>
     </>
   );
 }
@@ -102,7 +98,7 @@ function Approve({ signIn, onNext, onCode }: { signIn: SignIn; onNext: () => voi
 function Wait({ signIn }: { signIn: SignIn }) {
   return (
     <>
-      <p role="status">Waiting for T3 Code. Orcha notices your approval by itself and then shows your agents here. There is nothing more to do in this tab.</p>
+      <p role="status">Waiting for T3 Code. Once you have pressed Approve in your browser, Orcha continues by itself and shows your agents here.</p>
       <p className="quiet">Nothing happening? Check that you chose {T3_LABEL[signIn.access]} and pressed Approve. You can go back to any step.</p>
     </>
   );
