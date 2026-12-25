@@ -37,6 +37,7 @@ const backend: OrchaClient = {
   sendMessage: async () => {
     throw new Error("This agent can't be messaged.");
   },
+  dictate: async () => {},
   changes: async () => [],
   diff: async (_agent, _change, path) => ({ path, lines: [], truncated: false }),
 };

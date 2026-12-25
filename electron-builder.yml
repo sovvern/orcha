@@ -2,12 +2,14 @@ appId: orcha.desktop
 productName: Orcha
 directories:
   output: release
-# The interface and the server are bundled into dist, so nothing else is needed.
+# The interface and the server are bundled into dist. Only the part that opens voice typing is not.
 files:
   - "!**/*"
   - package.json
   - dist/app/**
   - dist/desktop/**
+  - node_modules/koffi/**
+  - node_modules/@koromix/koffi-win32-x64/**
 electronLanguages: en-US
 publish: null
 electronFuses:

@@ -34,13 +34,27 @@
 .message header span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .message time { flex: none; }
 .bubble { padding: 8px 12px; border-radius: 12px; background: var(--raised); overflow-wrap: anywhere; }
+/* Agents often break lines without an empty one between. */
 .bubble p { white-space: pre-wrap; }
-.bubble > * + * { margin-top: 8px; }
-.message p code { font: 12.5px/20px ui-monospace, "Cascadia Code", Consolas, monospace; font-variant-ligatures: none; }
+.bubble :is(h1, h2, h3, h4, h5, h6) { margin: 0; font-size: 14px; font-weight: 600; }
+.bubble > :is(h1, h2) { font-size: 15px; }
+.bubble > :is(h1, h2, h3, h4, h5, h6):not(:first-child) { margin-top: 16px; }
+.bubble :is(ul, ol) { margin: 0; padding-left: 20px; }
+.bubble li + li, .bubble li > * + *, .bubble li > :is(ul, ol) { margin-top: 4px; }
+.bubble li:has(> input) { list-style: none; margin-left: -20px; }
+.bubble strong { font-weight: 600; }
+.bubble a { color: var(--text); text-decoration: underline; text-decoration-color: #6b6b6b; text-underline-offset: 3px; }
+.bubble blockquote { margin: 0; padding-left: 12px; border-left: 2px solid var(--line-strong); color: var(--dim); }
+.bubble hr { width: 100%; margin: 16px 0; border: 0; border-top: 1px solid var(--line); }
+.bubble .table { overflow-x: auto; }
+.bubble table { border-collapse: collapse; font-size: 13px; }
+.bubble :is(th, td) { padding: 4px 12px 4px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: normal; }
+.bubble th { font-weight: 600; }
+.bubble > :not(:first-child) { margin-top: 8px; }
+.message :not(pre) > code { padding: 1px 4px; border-radius: 4px; background: var(--raised); font: 12.5px/18px ui-monospace, "Cascadia Code", Consolas, monospace; font-variant-ligatures: none; }
+.message:not([data-from="agent"]) :not(pre) > code { background: var(--line-strong); }
 .message pre { margin: 0; padding: 8px 12px; overflow-x: auto; border-radius: 4px; background: var(--bg); font: 12px/20px ui-monospace, "Cascadia Code", Consolas, monospace; font-variant-ligatures: none; tab-size: 2; overflow-wrap: normal; }
-.message pre + p, .message p + pre { margin-top: 8px; }
-.message code { font-family: inherit; }
-.message p code { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; }
+.message pre code { font: inherit; }
 .message[data-from="you"] { margin-left: auto; }
 .message[data-from="you"] header { justify-content: flex-end; }
 .message[data-from="you"] .bubble { background: #2a2a2a; }
@@ -82,10 +96,20 @@
 
 .composer { padding: 12px 20px 16px; border-top: 1px solid var(--line); }
 .composer > p + .button { margin-top: 12px; }
-.composer label { display: block; color: var(--dim); font-size: 13px; margin-bottom: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .composer .problem { margin-top: 8px; }
-.composer-foot { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-top: 8px; }
-.composer-foot .button { flex: none; }
+.composer form > .quiet { margin-top: 8px; }
+.compose { border: 1px solid var(--line-strong); border-radius: 16px; background: var(--card); }
+.compose:focus-within { border-color: var(--send); }
+.compose textarea { display: block; width: 100%; max-height: 180px; resize: none; padding: 12px 16px 4px; border: 0; background: none; }
+.compose textarea:focus-visible { outline: none; }
+.compose textarea::placeholder { color: var(--dim); }
+.compose-foot { display: flex; align-items: center; gap: 4px; padding: 4px 8px 8px 16px; }
+.model { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); font-size: 13px; }
+.mic, .send { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%; }
+.mic { color: var(--dim); }
+.send { background: var(--send); color: #fff; }
+.send:disabled { background: var(--raised); color: var(--idle); cursor: default; }
+.send[aria-disabled="true"] { opacity: 0.6; cursor: progress; }
 
 /* Changes */
 .changes { display: grid; gap: 16px; padding: 16px 20px; grid-template-columns: minmax(0, 1fr); justify-items: start; }
@@ -123,7 +147,9 @@
 
 @media (hover: hover) and (pointer: fine) {
   .link:hover, .pull-requests a:hover { text-decoration-color: currentColor; }
-  .file:hover { background: var(--raised); }
+  .file:hover, .mic:hover { background: var(--raised); }
+  .mic:hover { color: var(--text); }
+  .send:not(:disabled, [aria-disabled="true"]):hover { background: var(--send-hover); }
   .tabs button:hover { color: var(--text); }
   .choice:not(:has(input:checked)):hover { border-color: var(--line-strong); }
 }
@@ -133,10 +159,7 @@
 @media (max-width: 860px) {
   .panel { width: 400px; }
 }
-.composer .field::placeholder { color: transparent; }
 @media (max-height: 620px) {
-  .composer .field::placeholder { color: var(--dim); }
-  .composer label, .composer .keys { position: absolute; clip-path: inset(50%); }
   .composer { padding-block: 8px; }
 }
 @media (max-width: 860px) and (min-height: 760px) {

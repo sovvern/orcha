@@ -13,6 +13,12 @@ const ROLE_LABEL: Record<AgentRole, string> = { lead: "Lead", manager: "Manager"
 /** An agent without a team or a parent is just an agent. */
 export const roleLabel = (role: AgentRole, hasTeam: boolean) => (role === "lead" && !hasTeam ? "Agent" : ROLE_LABEL[role]);
 
+/** "Claude Opus 5.6" for "claude-opus-5-6". Other names stay as they are. */
+export function modelName(model: string): string {
+  const [, family, major, minor] = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?![\da-z])/.exec(model) ?? [];
+  return family ? `Claude ${family[0]!.toUpperCase()}${family.slice(1)} ${major}${minor ? `.${minor}` : ""}` : model;
+}
+
 const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 const relative = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
 

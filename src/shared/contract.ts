@@ -145,6 +145,8 @@ export interface OrchaClient {
   messages(agentId: string): Promise<readonly Message[]>;
   /** Rejects when the agent cannot be messaged. */
   sendMessage(agentId: string, text: string): Promise<void>;
+  /** Opens the system's voice typing, which writes into the box that has the focus. Rejects where there is none. */
+  dictate(): Promise<void>;
   /** Newest first, uncommitted work before commits. Compared with the parent's branch, not main. */
   changes(agentId: string): Promise<readonly Change[]>;
   diff(agentId: string, changeId: string, path: string): Promise<FileDiff>;

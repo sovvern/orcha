@@ -30,6 +30,8 @@ Orcha never connects by itself, only when you press the button. After 30 days it
 
 - **Approvals** can only be given in T3 Code. Orcha tells you which agent is waiting.
 - **Messages** you send from Orcha appear in T3 Code as sent by an agent. A message to a worker also wakes its manager.
+- **The map** works like an online map. Hold and drag anywhere to move it, scroll to zoom. **Fit** shows everyone again.
+- **Voice input** opens Windows' own voice typing, the same as pressing Windows+H. Windows sends what you say to Microsoft to turn it into text. Orcha never hears it.
 - **Finished agents** leave the map after a day without activity.
 - **Tokens** come from Claude Code's logs on this computer. An agent shows no number if it uses another provider, or if another agent uses the same folder, even an older one that is no longer on the map. Orcha does not guess. The same goes for code changes.
 - **Usage limits** are not shown, because there is no official source for them on your computer.

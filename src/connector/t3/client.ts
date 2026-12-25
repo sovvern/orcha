@@ -23,7 +23,7 @@ export interface T3Options {
   readonly interval?: number;
 }
 
-export interface T3Client extends OrchaClient {
+export interface T3Client extends Omit<OrchaClient, "dictate"> {
   /** Stops all timers and any sign-in under way. */
   close(): void;
 }

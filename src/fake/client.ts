@@ -175,6 +175,9 @@ export function createFakeClient(demo: Scenario | null): OrchaClient {
         update(id, {});
       }, 1_200);
     },
+    async dictate() {
+      throw new Error("Voice input only works in the Orcha app.");
+    },
     async changes(id) {
       await request(150, id, "read");
       const a = find(id);

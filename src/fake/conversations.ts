@@ -90,6 +90,7 @@ const THREADS: Record<string, () => readonly Message[]> = {
     says("p-3", "The totals now come from one function. The one-cent difference is gone, and there's a test for it.", 122),
     other("p-4", "Refund flow", "The provider can refuse a refund after 180 days. What should the page say?", 64),
     says("p-5", "Say when the limit was passed and offer a bank transfer instead. Don't show the provider's own text.", 62),
+    says("p-summary", "## Where payments stands\n\n**Done:** the totals and their tests. *Refunds* are next.\n\n- Tests: **14 passed**, 0 failed\n- Changed `totals()` in `src/basket.ts`\n  - and the page that shows it\n\n| Part | State |\n| --- | --- |\n| Totals | Done |\n| Refunds | In progress |\n\n> The provider allows refunds for 180 days.\n\nSee [the pull request](https://example.com/pull/38).", 4),
   ],
   storefront: () => [
     other("s-1", "Checkout rebuild", "Take on the pages: delivery date, saved addresses, basket summary.", 188),

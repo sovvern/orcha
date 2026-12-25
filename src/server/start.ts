@@ -8,11 +8,15 @@ import { createTokenStore } from "../connector/t3/tokenStore";
 import { createUsageReader } from "../connector/usage";
 import { type RunningServer, startServer } from "./index";
 
+const noVoiceTyping = async (): Promise<void> => {
+  throw new Error("Voice input only works in the Orcha app.");
+};
+
 /** The whole of Orcha without a window: T3, usage, git and the local server. */
-export async function startOrcha(appFolder: string, dataFolder: string, port: number): Promise<RunningServer> {
+export async function startOrcha(appFolder: string, dataFolder: string, port: number, dictate = noVoiceTyping): Promise<RunningServer> {
   if (!existsSync(join(appFolder, "index.html"))) throw new Error("Orcha has not been built yet. Run: npm run build");
   const client = createT3Client({ findT3, createCode, store: createTokenStore(dataFolder), usage: createUsageReader(), git: createGitReader() });
-  const server = await startServer({ client, appFolder, port }).catch((error) => {
+  const server = await startServer({ client: { ...client, dictate }, appFolder, port }).catch((error) => {
     client.close();
     throw error;
   });

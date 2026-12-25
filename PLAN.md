@@ -7,7 +7,7 @@ Only the lead changes this file and `src/shared/`.
 ## Version 1
 
 - A left-to-right map: lead, managers, workers, each with a labelled status colour.
-- Teams can be folded, and large teams scroll at a readable size instead of shrinking.
+- Teams can be folded, and the map moves like an online map: drag to move, scroll to zoom, no edges.
 - Click an agent to read its conversation, message it, answer its questions, and see its commits, uncommitted work, diffs and pull requests.
 - New tokens today, usage limits, and how many agents are working or waiting, along the top.
 - Installs and opens like any other desktop app, in its own window, with no terminal or browser tab to keep open. Windows first; keep the code ready for macOS and Linux. One press on Connect links it to T3, with no code to copy.

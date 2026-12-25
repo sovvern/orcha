@@ -44,6 +44,8 @@ A worker is compared with the branch of its parent, from the point where they sp
 - The window is a browser page without access to Node or files, in Chromium's sandbox. It can only show Orcha's own address.
 - Links open in your normal browser, and only `https:` addresses. Everything else is blocked, whatever an agent writes.
 - The page gets no permissions, such as the clipboard, notifications, camera or location.
+- The microphone button presses Windows+H, which opens Windows' voice typing. Orcha only does that while its own window has the focus, and gets no access to the microphone.
+- Agent text is shown as Markdown. HTML in it is shown as text, pictures are not loaded, and only `https:` links can be clicked.
 - Orcha prefers port 41739 and takes any free one if that is in use. View settings, such as folded teams, are kept per port.
 - The installed program cannot be started as plain Node, takes no debugging options for Node, and only runs its own packed code.
 - Uninstalling deletes `%LOCALAPPDATA%\Orcha`. Installing a newer version over an older one keeps it.

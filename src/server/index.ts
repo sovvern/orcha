@@ -82,6 +82,7 @@ const METHODS = new Map<string, (client: OrchaClient, body: Body) => Promise<unk
   ["answer", (client, body) => client.answer(text(body, "agentId"), text(body, "questionId"), answers(body))],
   ["messages", (client, body) => client.messages(text(body, "agentId"))],
   ["sendMessage", (client, body) => client.sendMessage(text(body, "agentId"), text(body, "text", 100_000))],
+  ["dictate", (client) => client.dictate()],
   ["changes", (client, body) => client.changes(text(body, "agentId"))],
   ["diff", (client, body) => client.diff(text(body, "agentId"), text(body, "changeId"), text(body, "path", 4_096))],
 ]);

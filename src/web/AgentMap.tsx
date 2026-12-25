@@ -1,10 +1,10 @@
-import { Background, BackgroundVariant, type CoordinateExtent, type Edge, Handle, type Node, type NodeProps, Position, ReactFlow, ReactFlowProvider, useReactFlow, useViewport } from "@xyflow/react";
+import { Background, BackgroundVariant, type Edge, Handle, type Node, type NodeProps, Position, ReactFlow, ReactFlowProvider, useReactFlow, useViewport } from "@xyflow/react";
 import { createContext, type FocusEvent, type KeyboardEvent, memo, type Ref, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Agent } from "../shared/contract";
 import { above, type Choices, choose, everyoneIn, foldable, foldedIn, LARGE, readChoices, saveChoices, shownAs, type Summary, type Tree, treeOf } from "./folding";
 import { roleLabel, STATUS_LABEL, tokens } from "./format";
 import { anchorOf, layout, type Placed } from "./layout";
-import { anyOnScreen, type Area, fitView, holdStill, limit, nearest, onScreenPart, openingView, reveal, scrollArea, type Size, stillCard, type View, zoomTo } from "./view";
+import { anyOnScreen, fitView, holdStill, MAX_ZOOM, MIN_ZOOM, nearest, openingView, reveal, type Size, stillCard, type View, zoomTo } from "./view";
 
 /** Only what the card shows, so an update that changes nothing on a card does not draw it again. */
 type Card = Pick<Agent, "title" | "status"> & {
@@ -44,7 +44,7 @@ const AgentCard = memo(function AgentCard({ id, data }: NodeProps<CardNode>) {
         <span className="dot" aria-hidden="true" />
         <span title={data.label}>{data.label}</span>
       </div>
-      <button type="button" className="card nopan" data-head={data.head} aria-pressed={data.selected} onClick={() => select(id)}>
+      <button type="button" className="card" data-head={data.head} aria-pressed={data.selected} onClick={() => select(id)}>
         <span className="card-title" title={data.title}>{data.title}</span>
         <span className="card-meta">
           <span className="status">{STATUS_LABEL[data.status]}</span>
@@ -63,7 +63,7 @@ const AgentCard = memo(function AgentCard({ id, data }: NodeProps<CardNode>) {
       {data.agents > 0 ? (
         <button
           type="button"
-          className="fold num nopan"
+          className="fold num"
           aria-expanded={!hidden}
           aria-label={`${hidden ? "Unfold" : "Fold"} ${data.title}, ${people}`}
           title={`${hidden ? "Unfold" : "Fold"} ${people}`}
@@ -81,24 +81,12 @@ const AgentCard = memo(function AgentCard({ id, data }: NodeProps<CardNode>) {
 const nodeTypes = { agent: AgentCard };
 const STEP = 80;
 const MOVE_MS = 200;
-const ZOOMS = [0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1, 1.25, 1.5];
-const MIN_ZOOM = ZOOMS[0]!;
-const MAX_ZOOM = ZOOMS.at(-1)!;
+const ZOOMS = [MIN_ZOOM, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1, 1.25, 1.5, MAX_ZOOM];
+/** A press that moves less than this is a click, also on a card. */
+const CLICK_DISTANCE = 4;
 
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-/** Thin marks along the edges, like the ones a page shows while scrolling. */
-function Extent({ cards, size }: { cards: readonly Placed[]; size: Size }) {
-  const { x, y } = onScreenPart(cards, useViewport(), size);
-  const percent = (n: number) => `${n * 100}%`;
-  return (
-    <div className="extent" aria-hidden="true">
-      {x ? <i data-along="x" style={{ left: percent(x[0]), width: percent(x[1] - x[0]) }} /> : null}
-      {y ? <i data-along="y" style={{ top: percent(y[0]), height: percent(y[1] - y[0]) }} /> : null}
-    </div>
-  );
-}
 
 function ZoomButtons({ onZoom, onFit }: { onZoom: (zoom: number, animate: boolean) => void; onFit: (animate: boolean) => void }) {
   const { zoom } = useViewport();
@@ -169,9 +157,7 @@ function MapView({ name, agents, selected, target, onSelect, ref }: Props) {
   const flow = useReactFlow();
   const frame = useRef<HTMLDivElement>(null);
   const size = useRef<Size>({ width: 0, height: 0 });
-  const [, redraw] = useState<Size>();
   const [opening, setOpening] = useState<View | null>(null);
-  const [area, setArea] = useState<Area>([0, 0, 0, 0]);
   const [animating, setAnimating] = useState(false);
 
   const tree = useMemo(() => treeOf(agents), [agents]);
@@ -191,43 +177,30 @@ function MapView({ name, agents, selected, target, onSelect, ref }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tree, folded]);
 
-  const extent = useMemo<CoordinateExtent>(() => [[area[0], area[1]], [area[2], area[3]]], [area]);
-
   const measure = () => (size.current = { width: frame.current!.clientWidth, height: frame.current!.clientHeight });
-  const updateArea = useCallback((view: View) => {
-    const next = scrollArea(last.current, view, size.current);
-    setArea((now) => (next.every((n, i) => Math.abs(n - now[i]!) < 0.01) ? now : next));
-  }, []);
   const go = useCallback((view: View, animate = false) => {
-    const next = limit(view, size.current, scrollArea(last.current, flow.getViewport(), size.current));
-    void flow.setViewport(next, animate && !calm() ? { duration: MOVE_MS, ease: easeOut, interpolate: "linear" } : undefined);
+    void flow.setViewport(view, animate && !calm() ? { duration: MOVE_MS, ease: easeOut, interpolate: "linear" } : undefined);
   }, [flow]);
 
   // The first view needs the real size, before anything is painted.
   useLayoutEffect(() => {
-    const view = openingView(last.current, measure(), target?.id ?? null);
-    updateArea(view);
-    setOpening(view);
+    setOpening(openingView(last.current, measure(), target?.id ?? null));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Stops before the map leaves the page, which also changes its size.
   useLayoutEffect(() => {
-    const observer = new ResizeObserver(() => {
-      redraw(measure());
-      updateArea(flow.getViewport());
-    });
+    const observer = new ResizeObserver(measure);
     observer.observe(frame.current!);
     return () => observer.disconnect();
-  }, [flow, updateArea]);
+  }, []);
 
-  /** "Fold all" can leave the view on an empty part of the map. */
+  /** Folding everything can leave the view on an empty part of the map. */
   const checkEmpty = useRef(false);
   useLayoutEffect(() => {
     used.current = null;
     if (opening === null) return;
     const view = flow.getViewport();
-    updateArea(view);
     if (checkEmpty.current && !anyOnScreen(placed, view, size.current)) go(reveal(nearest(placed, view, size.current)!, view, size.current));
     checkEmpty.current = false;
     // Not on `opening`: the map has no view of its own yet at that moment.
@@ -337,8 +310,12 @@ function MapView({ name, agents, selected, target, onSelect, ref }: Props) {
       else if (e.key === "ArrowRight" && folded.has(from)) toggle(from, false);
       return;
     }
+    if (e.key === "Home") {
+      e.preventDefault();
+      return go(fitView(last.current, size.current));
+    }
     const page = size.current.height * 0.9;
-    const move = { ArrowUp: [0, STEP], ArrowDown: [0, -STEP], ArrowLeft: [STEP, 0], ArrowRight: [-STEP, 0], PageUp: [0, page], PageDown: [0, -page], Home: [0, Infinity], End: [0, -Infinity] }[e.key];
+    const move = { ArrowUp: [0, STEP], ArrowDown: [0, -STEP], ArrowLeft: [STEP, 0], ArrowRight: [-STEP, 0], PageUp: [0, page], PageDown: [0, -page] }[e.key];
     if (!move) return;
     e.preventDefault();
     const { x, y, zoom } = flow.getViewport();
@@ -364,12 +341,12 @@ function MapView({ name, agents, selected, target, onSelect, ref }: Props) {
               nodeTypes={nodeTypes}
               className="dark"
               defaultViewport={opening}
-              translateExtent={extent}
-              onMoveEnd={(_, view) => updateArea(view)}
               minZoom={MIN_ZOOM}
               maxZoom={MAX_ZOOM}
-              panOnScroll
-              panOnScrollSpeed={1}
+              // Like a paper map: hold it anywhere to move it, scroll to zoom in on the pointer.
+              panOnDrag
+              zoomOnScroll
+              paneDragThreshold={CLICK_DISTANCE}
               zoomOnDoubleClick={false}
               nodesDraggable={false}
               nodesFocusable={false}
@@ -382,12 +359,11 @@ function MapView({ name, agents, selected, target, onSelect, ref }: Props) {
               panActivationKeyCode={null}
               zoomActivationKeyCode={null}
               tabIndex={0}
-              aria-label="Agent map. Scroll with the arrow keys, or press Tab to reach the agents."
+              aria-label="Agent map. Move with the arrow keys, press Home to see everyone, or press Tab to reach the agents."
               onKeyDown={onKeyDown}
               onFocus={onFocus}
             >
               <Background variant={BackgroundVariant.Dots} gap={20} size={1} />
-              <Extent cards={placed} size={size.current} />
             </ReactFlow>
           ) : null}
         </div>

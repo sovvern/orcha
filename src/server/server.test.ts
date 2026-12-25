@@ -30,6 +30,7 @@ function createClient(): typeof client {
     answer: vi.fn<OrchaClient["answer"]>(async () => {}),
     messages: vi.fn<OrchaClient["messages"]>(async () => [{ id: "m1", from: "you", senderName: null, text: "Olá 👋", at: "" }]),
     sendMessage: vi.fn<OrchaClient["sendMessage"]>(async () => {}),
+    dictate: vi.fn<OrchaClient["dictate"]>(async () => {}),
     changes: vi.fn<OrchaClient["changes"]>(async () => []),
     diff: vi.fn<OrchaClient["diff"]>(async (_agent, _change, path) => ({ path, lines: [], truncated: false })),
   };
@@ -244,6 +245,8 @@ describe("methods", () => {
     await post("questions", { agentId: "a" });
     await post("answer", { agentId: "a", questionId: "q", answers: { p1: ["Yes", "No"], p2: [] } });
     await post("sendMessage", { agentId: "a", text: "Hello" }, { "Content-Type": "application/json; charset=utf-8" });
+    await post("dictate", {});
+    expect(client.dictate).toHaveBeenCalledOnce();
     await post("changes", { agentId: "a" });
     expect(JSON.parse((await post("diff", { agentId: "a", changeId: "c", path: "src/a.ts" })).body)).toEqual({ path: "src/a.ts", lines: [], truncated: false });
     expect(client.signIn).toHaveBeenCalledOnce();

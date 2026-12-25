@@ -141,6 +141,7 @@ export function createHttpClient(timing = TIMING): OrchaClient {
     answer: (agentId, questionId, answers) => call("answer", { agentId, questionId, answers }),
     messages: (agentId) => call("messages", { agentId }),
     sendMessage: (agentId, text) => call("sendMessage", { agentId, text }),
+    dictate: () => call("dictate"),
     changes: (agentId) => call("changes", { agentId }),
     diff: (agentId, changeId, path) => call("diff", { agentId, changeId, path }),
   };

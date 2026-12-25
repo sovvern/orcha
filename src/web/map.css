@@ -1,6 +1,9 @@
 /* Map. Sizes match layout.ts */
 .react-flow.dark { --xy-background-color: var(--bg); --xy-background-pattern-color: #262626; --xy-edge-stroke: #3d3d3d; --xy-edge-stroke-width: 1.25; }
-.react-flow__node { cursor: default; }
+.react-flow__node { cursor: inherit; }
+.react-flow__pane { cursor: grab; }
+/* Held on a card too, not only on the empty part. */
+.map-frame:active :is(.react-flow__pane, .card) { cursor: grabbing; }
 .react-flow__handle { opacity: 0; }
 .agent-role > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .react-flow__edge.on-path path { stroke: var(--accent); }
@@ -36,12 +39,6 @@
 .card[data-head="true"] .card-team { display: grid; gap: 4px; margin-top: 16px; padding-top: 12px; }
 .card-team > .card-count { line-height: 20px; display: flex; justify-content: space-between; }
 .card-count b { color: var(--text); font-weight: 600; }
-
-/* Shows how much of the map is on screen. Drawn only when something is beyond the edge. */
-.extent { position: absolute; z-index: 5; inset: 0; pointer-events: none; }
-.extent i { position: absolute; background: var(--line-strong); border-radius: 2px; }
-.extent i[data-along="y"] { right: 3px; width: 3px; }
-.extent i[data-along="x"] { bottom: 3px; height: 3px; }
 
 /* Folding. The button sits where the lines leave the card. */
 .fold { position: absolute; top: 54px; left: calc(100% - 4px); translate: 0 -50%; display: grid; place-items: center; min-width: 24px; height: 24px; padding: 0 5px; pointer-events: auto; background: var(--card); border: 1px solid var(--line-strong); border-radius: 8px; color: var(--dim); font-size: 12px; font-weight: 600; line-height: 1; }

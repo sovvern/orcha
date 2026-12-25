@@ -1,14 +1,8 @@
 import { memo, useMemo, useRef, useState } from "react";
-import { parseText, shortened } from "./text";
+import { Markdown } from "./Markdown";
+import { shortened } from "./text";
 
 const CLOCK = new Intl.DateTimeFormat("en", { hour: "numeric", minute: "2-digit" });
-
-export function MessageText({ text }: { text: string }) {
-  const blocks = useMemo(() => parseText(text), [text]);
-  return blocks.map((block, i) =>
-    block.kind === "code" ? <pre key={i} dir="ltr"><code>{block.text}</code></pre> : <p key={i} dir="auto">{block.parts.map((part, j) => (part.code ? <code key={j}>{part.text}</code> : part.text))}</p>,
-  );
-}
 
 /** Takes plain values, not the message object, so a refresh leaves unchanged messages and any selected text alone. */
 export const MessageRow = memo(function MessageRow({ from, sender, text, at, named }: { from: string; sender: string; text: string; at: string; named: boolean }) {
@@ -27,7 +21,7 @@ export const MessageRow = memo(function MessageRow({ from, sender, text, at, nam
     <article ref={row} className="message" data-from={from} data-named={named} aria-label={`${sender}, ${time}`}>
       {named ? <header><span>{sender}</span><time dateTime={at}>{time}</time></header> : null}
       <div className="bubble">
-        <MessageText text={short !== null && !all ? `${short}…` : text} />
+        <Markdown text={short !== null && !all ? `${short}…` : text} />
         {short !== null ? <button type="button" className="link" aria-expanded={all} onClick={toggle}>{all ? "Show less" : "Show all"}</button> : null}
       </div>
     </article>

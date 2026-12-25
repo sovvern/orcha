@@ -2,7 +2,7 @@ import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from
 import type { Agent, OrchaClient, Snapshot } from "../shared/contract";
 import { Changes } from "./Changes";
 import { Chat } from "./Chat";
-import { roleLabel, STATUS_LABEL, tokens } from "./format";
+import { modelName, roleLabel, STATUS_LABEL, tokens } from "./format";
 
 export type Tab = "chat" | "changes";
 const TABS: readonly { id: Tab; label: string }[] = [{ id: "chat", label: "Chat" }, { id: "changes", label: "Changes" }];
@@ -54,7 +54,7 @@ export function AgentPanel(props: { agent: Agent; snapshot: Snapshot; client: Or
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8" /></svg>
           </button>
         </div>
-        <p className="quiet"><span className="status">{STATUS_LABEL[agent.status]}</span>{roleLabel(agent.role, snapshot.agents.some((a) => a.parentId === agent.id))}, {agent.model}, {agent.project}</p>
+        <p className="quiet"><span className="status">{STATUS_LABEL[agent.status]}</span>{roleLabel(agent.role, snapshot.agents.some((a) => a.parentId === agent.id))}, {modelName(agent.model)}, {agent.project}</p>
         <dl>
           {agent.tokens ? (
             <>

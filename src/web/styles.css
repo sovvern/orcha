@@ -8,8 +8,10 @@
   --line-strong: #404040;
   --text: #ededed;
   --dim: #a1a1a1;
-  /* Selection is white, so the only colours on screen are statuses and code changes. */
+  /* Selection is white. Colour is for statuses, code changes and sending. */
   --accent: #ededed;
+  --send: #2563eb;
+  --send-hover: #3b74ee;
   --working: #5aa9ff;
   --needs-you: #f5b14c;
   --done: #35d39a;

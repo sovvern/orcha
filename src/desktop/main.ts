@@ -4,6 +4,7 @@ import { orchaFolder } from "../connector/t3/tokenStore";
 import type { RunningServer } from "../server";
 import { portTaken, startOrcha } from "../server/start";
 import { browserLink, isOrcha, PAGE_LIMITS } from "./links";
+import { openVoiceTyping } from "./voice";
 import { readPlace, savePlace, SMALLEST } from "./place";
 
 /** The browser keeps small settings per address, so use the same port each time when it is free. */
@@ -36,12 +37,18 @@ if (app.requestSingleInstanceLock()) {
   app.quit();
 }
 
+/** The shortcut goes to whatever has the focus, so only when that is Orcha. */
+async function dictate(): Promise<void> {
+  if (!window?.isFocused()) throw new Error("Click into the message box and try again.");
+  openVoiceTyping();
+}
+
 async function open(): Promise<void> {
   Menu.setApplicationMenu(null);
   nativeTheme.themeSource = "dark";
   // Both are next to each other in the build: dist/desktop and dist/app.
   const appFolder = join(import.meta.dirname, "..", "app");
-  const start = (port: number) => startOrcha(appFolder, app.getPath("userData"), port);
+  const start = (port: number) => startOrcha(appFolder, app.getPath("userData"), port, dictate);
   server = await start(PORT).catch((error) => {
     if (portTaken(error)) return start(0);
     throw error;
