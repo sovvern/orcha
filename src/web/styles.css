@@ -1,19 +1,20 @@
 :root {
   color-scheme: dark;
-  --bg: #080c14;
-  --panel: #0b101a;
-  --card: #0f1521;
-  --raised: #161e2d;
-  --line: #1f2838;
-  --line-strong: #36435a;
-  --text: #e8edf5;
-  --dim: #94a1b5;
-  --accent: #5aa9ff;
+  --bg: #0a0a0a;
+  --panel: #0f0f0f;
+  --card: #141414;
+  --raised: #1f1f1f;
+  --line: #262626;
+  --line-strong: #404040;
+  --text: #ededed;
+  --dim: #a1a1a1;
+  /* Selection is white, so the only colours on screen are statuses and code changes. */
+  --accent: #ededed;
   --working: #5aa9ff;
   --needs-you: #f5b14c;
   --done: #35d39a;
   --failed: #f98472;
-  --idle: #8390a6;
+  --idle: #8f8f8f;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 *, *::before, *::after { box-sizing: border-box; scrollbar-width: thin; }
@@ -42,7 +43,7 @@ body { user-select: none; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--status); flex: none; }
 
 .button { padding: 6px 12px; border: 1px solid var(--line-strong); border-radius: 8px; font-weight: 500; }
-.button.primary { background: var(--text); border-color: var(--text); color: #0b101a; }
+.button.primary { background: var(--text); border-color: var(--text); color: var(--bg); }
 .button:disabled { opacity: 0.45; cursor: not-allowed; }
 .icon-button { display: grid; place-items: center; width: 28px; height: 28px; margin: -4px -8px 0 0; border-radius: 8px; color: var(--dim); flex: none; }
 

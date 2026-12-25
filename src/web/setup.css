@@ -10,7 +10,7 @@
 .setup-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .steps ~ .setup-actions, .steps ~ .problem { margin-top: 16px; }
 .setup-actions a { color: var(--text); text-decoration: none; }
-.setup-actions a.primary { color: #0b101a; }
+.setup-actions a.primary { color: var(--bg); }
 .setup-access { margin-bottom: 16px; }
 .setup-access .link, .step-title .link { margin-left: 12px; }
 .steps { margin: 0; padding: 0; list-style: none; border-bottom: 1px solid var(--line); }

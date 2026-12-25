@@ -1,5 +1,5 @@
 /* Map. Sizes match layout.ts */
-.react-flow.dark { --xy-background-color: var(--bg); --xy-background-pattern-color: #2a364b; --xy-edge-stroke: #303d52; --xy-edge-stroke-width: 1.25; }
+.react-flow.dark { --xy-background-color: var(--bg); --xy-background-pattern-color: #262626; --xy-edge-stroke: #3d3d3d; --xy-edge-stroke-width: 1.25; }
 .react-flow__node { cursor: default; }
 .react-flow__handle { opacity: 0; }
 .agent-role > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
