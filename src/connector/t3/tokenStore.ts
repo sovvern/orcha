@@ -54,8 +54,13 @@ export function createTokenStore(folder = orchaFolder()): TokenStore {
       await chmod(folder, 0o700);
       const draft = `${file}.${process.pid}.new`;
       await rm(draft, { force: true });
-      await writeFile(draft, JSON.stringify(signIn), { mode: 0o600, flag: "wx" });
-      await rename(draft, file);
+      try {
+        await writeFile(draft, JSON.stringify(signIn), { mode: 0o600, flag: "wx" });
+        await rename(draft, file);
+      } finally {
+        // Only still there when saving failed.
+        await rm(draft, { force: true });
+      }
     }),
     clear: () => inOrder(() => rm(file, { force: true })),
   };

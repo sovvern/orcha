@@ -31,6 +31,10 @@ const PROJECTS_INTERVAL = 60_000;
 /** A working agent changes every second, but its branch and folder hardly ever do. */
 const DETAILS_INTERVAL = 10_000;
 const LONGEST_PAUSE = 30_000;
+/** T3 also rejects a good sign-in when its own check fails for a moment. */
+const REJECTIONS = 5;
+/** Never keep T3 busy for more than about a tenth of the time, but never wait very long either. */
+export const pauseAfter = (took: number, interval: number) => Math.min(LONGEST_PAUSE, Math.max(interval, took * 10));
 const NO_TEAM: Team = { agents: [], folders: new Map(), usage: { own: new Map(), folders: [] } };
 const READERS = 6;
 const READ_ONLY = "Orcha is connected as read-only.";
@@ -130,13 +134,16 @@ export function createT3Client({ findT3, store, usage, git, interval = 2_000 }: 
     } catch (error) {
       if (!current()) return;
       if (error instanceof SignedOutError) {
-        // T3 also answers like this when its own check fails for a moment, so ask twice.
-        if (connection !== null && ++rejections < 2) return;
-        if (connection !== null) await store.clear();
-        if (!current()) return;
+        const rejected = connection;
+        if (rejected !== null && ++rejections < REJECTIONS) return;
         forget();
         publish({ kind: "signed-out", signIn: null });
+        if (rejected !== null) {
+          store.clear().catch(() => {});
+          revoke(rejected.origin, rejected.signedIn.token).catch(() => {});
+        }
       } else {
+        rejections = 0;
         publish({ kind: "disconnected", reason: error instanceof RefusedError ? "T3 Code gave an unexpected answer." : (error as Error).message, last });
       }
     }
@@ -165,17 +172,29 @@ export function createT3Client({ findT3, store, usage, git, interval = 2_000 }: 
   };
   const run = () => {
     clearTimeout(timer);
-    if (polling) return;
+    // A timer can be left from before the sign-in link was ready.
+    if (polling || attempt !== null) return;
     const began = Date.now();
     polling = poll().finally(() => {
       polling = null;
-      // Never keep T3 busy for more than about a tenth of the time.
-      schedule(Math.min(LONGEST_PAUSE, Math.max(interval, (Date.now() - began) * 10)));
+      schedule(pauseAfter(Date.now() - began, interval));
     });
   };
   /** Look again right after a change the person made, once any look already under way is over. */
   const refreshSoon = () => {
     void (polling ?? Promise.resolve()).then(() => schedule(0));
+  };
+
+  /** Leaves the sign-in screen: back to the earlier sign-in, or to signed-out without one. */
+  const leaveSignIn = async () => {
+    const started = era;
+    const earlier = connection !== null || (await store.load()) !== null;
+    if (started !== era || closed) return;
+    if (state.kind === "signed-out") {
+      if (!earlier) publish({ kind: "signed-out", signIn: null });
+      else publish(last ? { kind: "connected", snapshot: last } : { kind: "connecting" });
+    }
+    refreshSoon();
   };
 
   const beginSignIn = async (access: Access, problem: string | null) => {
@@ -189,11 +208,7 @@ export function createT3Client({ findT3, store, usage, git, interval = 2_000 }: 
       origin = await findT3();
       next = await startSignIn(origin, access);
     } catch (error) {
-      if (started === era) {
-        // An earlier connection carries on. Without one, a cancelled link disappears.
-        if (state.kind === "signed-out") publish(connection === null ? { kind: "signed-out", signIn: null } : { kind: "connecting" });
-        refreshSoon();
-      }
+      if (started === era) await leaveSignIn();
       throw error;
     }
     if (started !== era || closed) return next.cancel();
@@ -212,10 +227,10 @@ export function createT3Client({ findT3, store, usage, git, interval = 2_000 }: 
         connection = { signedIn, origin, mcp: createMcpClient(origin, signedIn.token) };
         publish({ kind: "connecting" });
         refreshSoon();
-        // If it cannot be saved, it still works until Orcha stops.
-        await store.save(signedIn).catch(() => {});
+        // If it cannot be saved, it works until Orcha stops, and the earlier one is still there after that.
+        const saved = await store.save(signedIn).then(() => true, () => false);
         const old = await previous;
-        if (old) await revoke(origin, old.token);
+        if (old && saved) await revoke(origin, old.token);
       },
       async (error: Error) => {
         if (attempt === next) await beginSignIn(access, error.message);
@@ -261,17 +276,26 @@ export function createT3Client({ findT3, store, usage, git, interval = 2_000 }: 
       };
     },
     signIn: (access) => beginSignIn(access, null),
+    async cancelSignIn() {
+      // If the approval was just accepted there is no attempt left, and its connection stays.
+      era++;
+      attempt?.cancel();
+      attempt = null;
+      await leaveSignIn();
+    },
     async signOut() {
       era++;
       attempt?.cancel();
       attempt = null;
       clearTimeout(timer);
-      const signedIn = connection?.signedIn ?? (await store.load());
-      await store.clear();
-      // A look that began in the meantime may have read the sign-in just before it was removed.
-      era++;
+      // The store works in order: whatever is read or saved after this no longer meets the old sign-in.
+      const found = connection ? Promise.resolve(connection.signedIn) : store.load();
+      // A file that cannot be deleted holds a token that is about to be revoked.
+      const cleared = store.clear().catch(() => {});
       forget();
       publish({ kind: "signed-out", signIn: null });
+      const signedIn = await found;
+      await cleared;
       if (signedIn === null) return;
       try {
         await revoke(await findT3(), signedIn.token);
@@ -335,21 +359,23 @@ const explain = (error: unknown): never => {
 
 async function listThreads(mcp: McpClient): Promise<readonly Thread[]> {
   const first = await listOnce(mcp);
+  if (first.complete) return [...first.threads.values()];
   // An agent that changes between two pages moves to the first one and is missed. A second look finds it.
-  return (first.complete ? first : await listOnce(mcp)).threads;
+  const second = await listOnce(mcp);
+  return [...new Map([...first.threads, ...second.threads]).values()];
 }
 
-async function listOnce(mcp: McpClient): Promise<{ threads: readonly Thread[]; complete: boolean }> {
-  const found = new Map<string, Thread>();
+async function listOnce(mcp: McpClient): Promise<{ threads: ReadonlyMap<string, Thread>; complete: boolean }> {
+  const threads = new Map<string, Thread>();
+  const totals = new Set<number>();
   let cursor: number | null = 0;
-  let total = 0;
   while (cursor !== null) {
     const page: ThreadList = await mcp.call("t3_thread_list", { allProjects: true, includeSubagents: true, limit: 100, cursor });
-    for (const thread of page.threads) found.set(thread.threadId, thread);
+    for (const thread of page.threads) threads.set(thread.threadId, thread);
     cursor = page.nextCursor;
-    total = page.total;
+    totals.add(page.total);
   }
-  return { threads: [...found.values()], complete: found.size >= total };
+  return { threads, complete: totals.size === 1 && totals.has(threads.size) };
 }
 
 async function listProjects(mcp: McpClient): Promise<Map<string, Project>> {

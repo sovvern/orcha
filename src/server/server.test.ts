@@ -25,6 +25,7 @@ function createClient(): typeof client {
       return () => void listeners.delete(listener);
     }),
     signIn: vi.fn<OrchaClient["signIn"]>(async () => {}),
+    cancelSignIn: vi.fn<OrchaClient["cancelSignIn"]>(async () => {}),
     signOut: vi.fn<OrchaClient["signOut"]>(async () => {}),
     questions: vi.fn<OrchaClient["questions"]>(async () => []),
     answer: vi.fn<OrchaClient["answer"]>(async () => {}),
@@ -240,6 +241,8 @@ describe("methods", () => {
   it("passes each call to the client and returns its result", async () => {
     expect(await post("messages", { agentId: "a" })).toMatchObject({ status: 200, body: expect.stringContaining("Olá 👋") as string });
     expect(await post("signIn", { access: "read-only" })).toMatchObject({ status: 200, body: "null" });
+    await post("cancelSignIn", {});
+    expect(client.cancelSignIn).toHaveBeenCalledOnce();
     await post("signOut", {});
     await post("questions", { agentId: "a" });
     await post("answer", { agentId: "a", questionId: "q", answers: { p1: ["Yes", "No"], p2: [] } });

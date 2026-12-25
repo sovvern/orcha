@@ -29,6 +29,12 @@ test("works out parents and roles from the tree", () => {
   expect(agent("inner")).toMatchObject({ role: "worker", parentId: "worker", canMessage: false, changes: "shared" });
 });
 
+test("a launched agent is a manager before it has workers", () => {
+  const { agent } = build([thread("lead", { updatedAt: ago(0) }), thread("launched", { updatedAt: ago(0) }), worker("delegated", "lead")], { launched: "lead", delegated: "lead" });
+  expect(agent("launched")!.role).toBe("manager");
+  expect(agent("delegated")!.role).toBe("worker");
+});
+
 test("never builds a loop, and treats a fork as independent", () => {
   const { agent } = build([worker("child", "top"), thread("top", { updatedAt: ago(0) }), thread("fork", { parentThreadId: "top", relationshipToParent: "fork", updatedAt: ago(0) }), thread("self", { updatedAt: ago(0) })], { top: "child", self: "self" });
   expect(agent("top")).toMatchObject({ parentId: null, role: "lead" });
@@ -75,7 +81,7 @@ test("a shared folder is never attributed to one agent, even when the other one 
 });
 
 test("agents in one repository share its changes, and only Claude agents get tokens from Claude's logs", () => {
-  const { team, agent } = build([thread("a", { updatedAt: ago(0) }), thread("b", { updatedAt: ago(0) }), thread("c", { providerInstanceId: "codex", updatedAt: ago(0) })], {}, { b: { worktreePath: "/work/a/sub" } });
+  const { team, agent } = build([thread("a", { updatedAt: ago(0) }), thread("b", { updatedAt: ago(0) }), thread("c", { providerInstanceId: "codex_claude_proxy", updatedAt: ago(0) })], {}, { b: { worktreePath: "/work/a/sub" } });
   expect(agent("a")!.changes).toBe("shared");
   expect(agent("b")!.changes).toBe("shared");
   expect(agent("c")!.changes).toBe("own");

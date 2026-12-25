@@ -82,6 +82,7 @@ function answers(body: Body): Answers {
 /** Every POST the API accepts. A Map, so that names like "constructor" are not found. */
 const METHODS = new Map<string, (client: OrchaClient, body: Body) => Promise<unknown>>([
   ["signIn", (client, body) => client.signIn(access(body))],
+  ["cancelSignIn", (client) => client.cancelSignIn()],
   ["signOut", (client) => client.signOut()],
   ["questions", (client, body) => client.questions(text(body, "agentId"))],
   ["answer", (client, body) => client.answer(text(body, "agentId"), text(body, "questionId"), answers(body))],

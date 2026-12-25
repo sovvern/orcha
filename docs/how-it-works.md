@@ -22,7 +22,7 @@ Orcha asks T3 Code for the list of agents about every two seconds while a page i
 
 **Who works for whom.** T3 Code reports the parent of delegated workers. For launched agents, the sender of the first message is taken as the parent. A forked conversation has no parent.
 
-**Roles.** No parent: lead. A parent and its own workers: manager. A parent only: worker. Subagents that run inside an agent's session do not make it a manager.
+**Roles.** No parent: lead. Launched by another agent, or a parent and its own workers: manager. Any other agent with a parent: worker. Subagents that run inside an agent's session do not make it a manager.
 
 **Status.** An agent that waits for its own workers counts as working. Only a question or an approval counts as needing you.
 
