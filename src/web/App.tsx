@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useState } from "react";
-import type { ConnectionState, OrchaClient } from "../shared/contract";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { AgentStatus, ConnectionState, OrchaClient } from "../shared/contract";
 import { SCENARIOS, type Scenario } from "../fake/teams";
-import { AgentMap } from "./AgentMap";
+import { AgentMap, type MapHandle } from "./AgentMap";
 import { AgentPanel, type Tab } from "./AgentPanel";
 import { AccessMenu } from "./AccessMenu";
 import { FirstRun } from "./FirstRun";
+import { nextWith, treeOf, withStatus } from "./folding";
+import { STATUS_LABEL } from "./format";
 import { TopBar } from "./TopBar";
 
 /** The address holds what is open, so a reload or a shared link shows the same thing. */
@@ -40,37 +42,80 @@ export function App({ createClient }: { createClient: (demo: Scenario | null) =>
   }, [createClient, demo]);
 
   const snapshot = connection.kind === "connected" ? connection.snapshot : connection.kind === "disconnected" ? connection.last : null;
-  const selected = snapshot?.agents.find((a) => a.id === params.get("agent")) ?? null;
-  const select = useCallback((id: string) => change({ agent: id }), [change]);
-  const close = useCallback(() => change({ agent: null }), [change]);
+  const wantedAgent = params.get("agent");
+  const selected = snapshot?.agents.find((a) => a.id === wantedAgent) ?? null;
+  const map = useRef<MapHandle>(null);
+  /** Where the map should go. A new object each time, so going to the same agent again works. */
+  const [target, setTarget] = useState(wantedAgent === null ? null : { id: wantedAgent });
+  const [said, setSaid] = useState("");
+
+  const select = useCallback((id: string) => {
+    change({ agent: id });
+    setTarget({ id });
+  }, [change]);
+  const close = useCallback(() => {
+    // Focus on the map stays where it is. From anywhere else it returns to the agent that was open.
+    if (wantedAgent !== null && !document.activeElement?.closest(".react-flow__node")) map.current?.focus(wantedAgent);
+    change({ agent: null });
+  }, [change, wantedAgent]);
+
+  const visited = useRef<string | null>(null);
+  function goToNext(status: AgentStatus) {
+    const tree = treeOf(snapshot?.agents ?? []);
+    const id = nextWith(tree, status, selected?.id ?? visited.current);
+    if (id === null) return;
+    visited.current = id;
+    // Questions are in the chat.
+    change({ tab: null });
+    select(id);
+    const all = withStatus(tree, status);
+    setSaid(`${tree.get(id)!.agent.title}. ${STATUS_LABEL[status]}, ${all.indexOf(id) + 1} of ${all.length}.`);
+  }
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
+    if (wantedAgent === null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
+      // Escape belongs to an open list, popover or dialog first.
+      if (e.target instanceof HTMLSelectElement || document.querySelector(":popover-open, dialog[open]")) return;
+      close();
+    };
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
-  }, [close]);
+  }, [close, wantedAgent]);
+
+  function showDemo(name: string) {
+    change({ demo: name, agent: null });
+    setTarget(null);
+  }
 
   return (
     <div className="app">
-      <TopBar snapshot={snapshot} demo={demo} onDemo={(s) => change({ demo: s, agent: null })} access={snapshot && client ? <AccessMenu snapshot={snapshot} client={client} /> : null} />
-      {connection.kind === "disconnected" ? (
-        <p className="banner" role="status">{connection.reason} {connection.last ? "Showing the last known state. " : ""}Start it and Orcha will reconnect.</p>
+      <TopBar snapshot={snapshot} demo={demo} onDemo={showDemo} onGo={goToNext} access={snapshot && client ? <AccessMenu snapshot={snapshot} client={client} /> : null} />
+      <p className="sr-only" role="status">{said}</p>
+      {connection.kind === "disconnected" && connection.last ? (
+        <p className="banner" role="status">{connection.reason} Showing the last known state while Orcha keeps trying to reconnect.</p>
       ) : null}
       <main>
         <div className="map">
           {connection.kind === "signed-out" && client ? (
             <FirstRun signIn={connection.signIn} client={client} />
           ) : snapshot && snapshot.agents.length > 0 ? (
-            <AgentMap key={demo ?? "live"} agents={snapshot.agents} selected={selected?.id ?? null} onSelect={select} />
+            <AgentMap key={demo ?? "live"} ref={map} name={demo ? `demo.${demo}` : "live"} agents={snapshot.agents} selected={selected?.id ?? null} target={target} onSelect={select} />
           ) : (
-            <div className="blank">
+            <div className="blank" role="status">
               {snapshot ? (
                 <><h2>No agents yet</h2><p>Start a thread in T3 Code and it will appear here.</p></>
+              ) : connection.kind === "disconnected" ? (
+                <><h2>Not connected to T3 Code</h2><p>{connection.reason}</p><p>Orcha keeps trying, so you don’t need to reload. Your agents appear here once it connects.</p></>
               ) : (
                 <p>Connecting to T3 Code…</p>
               )}
             </div>
           )}
+          {snapshot && wantedAgent !== null && !selected ? (
+            <p className="note" role="status">This agent is no longer in T3 Code.<button type="button" className="button" onClick={close}>Dismiss</button></p>
+          ) : null}
         </div>
         {selected && snapshot && client ? (
           <AgentPanel agent={selected} snapshot={snapshot} client={client} tab={params.get("tab") === "changes" ? "changes" : "chat"} onTab={(tab: Tab) => change({ tab })} onSelect={select} onClose={close} />
