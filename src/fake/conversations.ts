@@ -185,5 +185,14 @@ export function questionsFor(agent: Agent, small: boolean, asked: number): reado
       { id: id(2), parts: [{ id: "limit", text: "How many addresses may one person save?", multiple: false, options: [] }] },
     ];
   }
+  if (agent.id === "p-crash") {
+    return [{
+      id: id(1),
+      parts: [{
+        id: "fix", text: "Sync loses its connection when the laptop sleeps. How should it recover?", multiple: false,
+        options: [{ label: "Reconnect on wake", description: "Recommended. A small change." }, { label: "Ask before reconnecting", description: "Safer on mobile data, but one more dialog." }],
+      }],
+    }];
+  }
   return [guests];
 }

@@ -188,7 +188,7 @@ export function Chat({ agent, parent, snapshot, client, onSelect }: { agent: Age
             <p className="quiet">Orcha is read-only, so answer this in T3 Code. To answer here, open the Read-only menu at the top and switch to messaging.</p>
           </>
         ) : question ? (
-          <QuestionForm key={question.id} question={question} agentId={agent.id} title={`${agent.title} needs your answer`} more={open.length - 1} headingRef={heading} onSend={(answers) => answer(question, answers)} />
+          <QuestionForm key={question.id} question={question} agentId={agent.id} title="This agent needs your answer" more={open.length - 1} headingRef={heading} onSend={(answers) => answer(question, answers)} />
         ) : null}
         {agent.waitingFor === "approval" ? (
           <section className="question">

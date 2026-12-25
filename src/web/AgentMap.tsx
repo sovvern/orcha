@@ -184,7 +184,8 @@ function MapView({ name, agents, selected, target, onSelect, ref }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => {
+  // Stops before the map leaves the page, which also changes its size.
+  useLayoutEffect(() => {
     const observer = new ResizeObserver(() => {
       redraw(measure());
       updateArea(flow.getViewport());
