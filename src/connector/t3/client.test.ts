@@ -283,8 +283,7 @@ test("a worker is compared with the branch its parent is on", async () => {
   const [main, own] = [join(folder, "main"), join(folder, "own")];
   await mkdir(join(main, ".git"), { recursive: true });
   await mkdir(join(own, ".git"), { recursive: true });
-  await writeFile(join(main, ".git", "HEAD"), "ref: refs/heads/team/shop
-");
+  await writeFile(join(main, ".git", "HEAD"), "ref: refs/heads/team/shop\n");
   fake.projects = [{ id: "p1", title: "Shop", workspaceRoot: main }];
   fake.threads = [thread("lead", { worktreePath: null }), thread("a", { parentThreadId: "lead", relationshipToParent: "subagent", worktreePath: own, branch: "a" })];
   await connect();
