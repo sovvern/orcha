@@ -7,7 +7,8 @@ Only the lead changes this file and `src/shared/`.
 ## Version 1
 
 - A left-to-right map: lead, managers, workers, each with a labelled status colour.
-- Click an agent to read its conversation, message it, and see its commits, uncommitted work, diffs and pull requests.
+- Teams can be folded, and large teams scroll at a readable size instead of shrinking.
+- Click an agent to read its conversation, message it, answer its questions, and see its commits, uncommitted work, diffs and pull requests.
 - New tokens today, usage limits, and how many agents are working or waiting, along the top.
 - One command to install and run. A guided first run connects it to T3.
 - Read-only by default. Messaging is a separate choice.
@@ -19,8 +20,9 @@ Not in version 1: starting agents, several machines, a phone app, hosting, accou
 | Part | Folder | Owner |
 | --- | --- | --- |
 | Shared data format | `src/shared/` | Lead |
-| Demo data | `src/fake/` | Lead |
-| T3 connection, usage, code changes, local server, install command | `src/connector/`, `src/server/`, `src/cli/` | Connector manager |
+| Demo data | `src/fake/` | Interface manager |
+| Browser client for the local server | `src/client/` | Connector manager |
+| T3 connection, usage, code changes, local server, install command | `src/connector/`, `src/server/`, `src/cli/`, `docs/`, `README.md` | Connector manager |
 | Map, panel, top bar, first-run screens | `src/web/`, `index.html` | Interface manager |
 | `package.json`, lockfile, config files | root | Lead. Ask before adding a dependency |
 
@@ -36,6 +38,9 @@ The interface only talks to an `OrchaClient` (`src/shared/contract.ts`). It has 
 - T3 does not report tokens. Claude Code's logs in `~/.claude/projects/**/*.jsonl` do. Match them by working folder and count each `message.id` once. When agents share a folder, report usage as unavailable instead of guessing.
 - Messaging a delegated worker also wakes its manager. T3 labels messages from Orcha as sent by an agent.
 - Full access also grants settings and source-control permissions, so ask for read-only unless the person turns messaging on.
+
+- `t3_pending_request` lists, reads and answers questions. It cannot approve permission requests, so send the person to T3 Code for those.
+- The sign-in page needs a code. `t3 auth pairing create --ttl 15m` prints one. Only the person may create a code or approve a sign-in.
 
 Not tested yet: answering an agent's question or approval, messaging an agent mid-task, read-only sign-in.
 
@@ -54,7 +59,7 @@ Follow the approved mockup and the current app shell. They override any skill.
 - Dark navy, dotted background, thin curved lines, quiet cards. Colour is for status and selection.
 - No decorative gradients, glows, badges or filler text. Sentence case.
 - Every status has a text label. Everything works with a keyboard.
-- Check these states: empty, connecting, disconnected, read-only, failed, long names, 36 agents, narrow window.
+- Check these states: first run, empty, connecting, disconnected, read-only, failed, long names, 36 agents, narrow window.
 
 Skills in `.claude/skills/`: `impeccable` (main process; its scripts are deliberately not installed), `unslop` (find generic patterns; the direction is already approved, so do not stop to ask), `frontend-design` (type and visual detail), `web-design-guidelines` (final check), `review-animations` (open its `SKILL.md` directly).
 

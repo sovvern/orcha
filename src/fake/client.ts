@@ -1,4 +1,4 @@
-import type { Agent, Change, ConnectionState, FileDiff, Message, OrchaClient } from "../shared/contract";
+import type { Access, Agent, Change, ConnectionState, FileDiff, Message, OrchaClient, Question, SignIn } from "../shared/contract";
 import { agentsFor, type Scenario, snapshotOf } from "./teams";
 
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
@@ -10,6 +10,21 @@ const SAYS: Record<Agent["status"], string> = {
   done: "Finished. All tests pass and my changes are committed.",
   failed: "The build failed: `CartLine` has no `discount` field. I need that added to the shared types before I can continue.",
   idle: "Ready. Waiting for my next task.",
+};
+
+const QUESTION: Question = {
+  id: "q1",
+  parts: [
+    {
+      id: "guests",
+      text: "Should guests be able to save an address?",
+      multiple: false,
+      options: [
+        { label: "Signed-in only", description: "Recommended. Nothing extra to build." },
+        { label: "Guests too", description: "Needs a clean-up job for old addresses." },
+      ],
+    },
+  ],
 };
 
 const CHANGES: readonly Change[] = [
@@ -30,12 +45,15 @@ const DIFF: FileDiff["lines"] = [
 
 export function createFakeClient(scenario: Scenario): OrchaClient {
   let agents = agentsFor(scenario);
-  const access = scenario === "read-only" ? "read-only" : "messaging";
+  let access: Access = scenario === "read-only" ? "read-only" : "messaging";
+  let signedOut = scenario === "signed-out";
+  let signIn: SignIn | null = null;
   const listeners = new Set<(state: ConnectionState) => void>();
   const sent = new Map<string, Message[]>();
   let timer: ReturnType<typeof setInterval> | undefined;
 
   const state = (): ConnectionState => {
+    if (signedOut) return { kind: "signed-out", signIn };
     if (scenario === "loading") return { kind: "connecting" };
     const snapshot = snapshotOf(agents, access);
     return scenario === "disconnected"
@@ -69,6 +87,30 @@ export function createFakeClient(scenario: Scenario): OrchaClient {
           timer = undefined;
         }
       };
+    },
+    async signIn(wanted) {
+      access = wanted;
+      signIn = { access: wanted, url: "about:blank", codeCommand: "t3 auth pairing create --ttl 15m", problem: null };
+      publish();
+      setTimeout(() => {
+        signedOut = false;
+        publish();
+      }, 6_000);
+    },
+    async signOut() {
+      signedOut = true;
+      signIn = null;
+      publish();
+    },
+    async questions(id) {
+      await pause(100);
+      return find(id).waitingFor === "question" ? [QUESTION] : [];
+    },
+    async answer(id) {
+      await pause(200);
+      if (access === "read-only" || find(id).waitingFor !== "question") throw new Error("This question can't be answered any more.");
+      agents = agents.map((a) => (a.id === id ? { ...a, status: "working", waitingFor: null, updatedAt: new Date().toISOString() } : a));
+      publish();
     },
     async messages(id) {
       await pause(150);

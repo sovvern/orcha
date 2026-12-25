@@ -28,6 +28,8 @@ export interface Agent {
   /** How the parent is known: reported by T3, worked out from who messaged it, or set by the person. */
   readonly parentSource: "reported" | "inferred" | "manual" | null;
   readonly status: AgentStatus;
+  /** What a "needs-you" agent is waiting for. Approvals can only be given inside T3 Code. */
+  readonly waitingFor: "question" | "approval" | null;
   readonly project: string;
   readonly model: string;
   /** False for subagents that run inside their parent's session. Message the parent instead. */
@@ -62,11 +64,47 @@ export interface Snapshot {
   readonly usage: UsageSummary;
 }
 
+export type Access = Snapshot["access"];
+
 export type ConnectionState =
+  /** First run, or the sign-in expired or was removed. */
+  | { readonly kind: "signed-out"; readonly signIn: SignIn | null }
   | { readonly kind: "connecting" }
   | { readonly kind: "connected"; readonly snapshot: Snapshot }
   /** `last` keeps the map on screen while reconnecting. */
   | { readonly kind: "disconnected"; readonly reason: string; readonly last: Snapshot | null };
+
+/** A sign-in the person still has to approve on T3 Code's own page. Orcha never handles the code. */
+export interface SignIn {
+  readonly access: Access;
+  /** T3 Code's approval page on this computer. */
+  readonly url: string;
+  /** The command that prints the sign-in code, ready to paste into a terminal. */
+  readonly codeCommand: string;
+  /** Why the last attempt failed, in plain words. */
+  readonly problem: string | null;
+}
+
+export interface QuestionOption {
+  readonly label: string;
+  readonly description: string | null;
+}
+
+export interface QuestionPart {
+  readonly id: string;
+  readonly text: string;
+  readonly options: readonly QuestionOption[];
+  readonly multiple: boolean;
+}
+
+/** One request from an agent, which may ask several things at once. All parts are answered together. */
+export interface Question {
+  readonly id: string;
+  readonly parts: readonly QuestionPart[];
+}
+
+/** Chosen option labels, or typed text, by part id. */
+export type Answers = Readonly<Record<string, readonly string[]>>;
 
 export interface Message {
   readonly id: string;
@@ -108,6 +146,13 @@ export interface FileDiff {
 export interface OrchaClient {
   /** Calls `listener` at once with the current state, then on every change. Returns an unsubscribe. */
   subscribe(listener: (state: ConnectionState) => void): () => void;
+  /** Starts signing in. Progress arrives through `subscribe`. Calling it again starts over. */
+  signIn(access: Access): Promise<void>;
+  /** Removes Orcha's access from T3 Code. */
+  signOut(): Promise<void>;
+  questions(agentId: string): Promise<readonly Question[]>;
+  /** Rejects when access is read-only or the question was already answered. */
+  answer(agentId: string, questionId: string, answers: Answers): Promise<void>;
   messages(agentId: string): Promise<readonly Message[]>;
   /** Rejects when access is read-only or the agent cannot be messaged. */
   sendMessage(agentId: string, text: string): Promise<void>;

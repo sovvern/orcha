@@ -6,6 +6,7 @@ export const SCENARIOS = {
   large: "36 agents",
   "read-only": "Read-only",
   empty: "No agents",
+  "signed-out": "First run",
   loading: "Connecting",
   disconnected: "Disconnected",
 } as const;
@@ -19,6 +20,7 @@ function agent(input: Partial<Agent> & Pick<Agent, "id" | "title" | "role" | "st
     parentSource: input.parentId ? "reported" : null,
     project: "shop-app",
     model: "Claude Opus 5.6",
+    waitingFor: input.status === "needs-you" ? "question" : null,
     canMessage: true,
     branch: `work/${input.id}`,
     changes: "own",
