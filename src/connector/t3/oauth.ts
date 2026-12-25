@@ -2,6 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { Access } from "../../shared/contract";
+import { t3Command } from "./command";
 import type { StoredSignIn } from "./tokenStore";
 
 const REFUSED = "The sign-in was not approved.";
@@ -13,7 +14,7 @@ const TIMEOUT = 10_000;
  * cannot approve more than reading, even when the wrong level is picked.
  */
 export const codeCommand = (access: Access) =>
-  access === "read-only" ? "t3 auth pairing create --ttl 15m --scope orchestration:read" : "t3 auth pairing create --ttl 15m";
+  `${t3Command()} auth pairing create --ttl 15m${access === "read-only" ? " --scope orchestration:read" : ""}`;
 
 export interface SignInAttempt {
   readonly url: string;

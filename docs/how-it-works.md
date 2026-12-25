@@ -1,0 +1,48 @@
+# How Orcha works
+
+```
+browser  --(this computer only, secret per run)-->  Orcha server  --(MCP, sign-in)-->  T3 Code
+                                                        |--> Claude Code's logs (read only)
+                                                        |--> git (read only)
+```
+
+| Folder | Job |
+| --- | --- |
+| `src/shared/contract.ts` | The one interface everything uses, `OrchaClient` |
+| `src/connector/t3/` | `OrchaClient` backed by T3 Code |
+| `src/connector/usage/` | Token counts from Claude Code's logs |
+| `src/connector/git/` | Commits, uncommitted work and diffs |
+| `src/server/` | Offers an `OrchaClient` to the browser over HTTP |
+| `src/client/` | The same `OrchaClient` in the browser, backed by that server |
+| `src/cli/` | The start command |
+
+## The map
+
+Orcha asks T3 Code for the list of agents about every two seconds while a page is open. If the list is slow it asks less often, so it never keeps T3 Code busy. Branch, folder, first message and pull requests need one extra call per agent. Orcha makes it once, and again only when that agent changed, at most every ten seconds.
+
+**Who works for whom.** T3 Code reports the parent of delegated workers. For launched agents, the sender of the first message is taken as the parent. A forked conversation has no parent.
+
+**Roles.** No parent: lead. A parent and its own workers: manager. A parent only: worker. Subagents that run inside an agent's session do not make it a manager.
+
+**Status.** An agent that waits for its own workers counts as working. Only a question or an approval counts as needing you.
+
+**What is left out.** Archived agents. Agents that are not working or waiting for you, after 24 hours without activity. Subagents inside a session, after 15 minutes. Anyone above a visible agent always stays, so the tree has no gaps.
+
+## Tokens
+
+Logs are matched to an agent by its folder. When several agents use one folder, none of them gets a number. Orcha cannot see archived agents, and your own Claude Code sessions in the same folder look the same as the agent's, so numbers for an agent in the main project folder can include those.
+
+"Today" adds up every folder T3 Code agents use, shared ones too, since midnight. It is marked as partial when an agent with another provider was active today or a log could not be read.
+
+## Code changes
+
+A worker is compared with the branch of its parent, from the point where they split. Without a known parent branch, the repository's default branch is used. After a normal merge its commits still show. After a fast-forward merge git no longer knows which commits were the worker's, so none are shown. Agents that share a folder show no changes.
+
+## Security
+
+- The server listens on `127.0.0.1` and checks the `Host` and `Origin` headers, so other computers and other websites cannot use it.
+- Every API request needs a secret made for that run. It is in the part of the address that browsers never send, and then in a request header. The app's own files are the only thing served without it. They contain nothing private.
+- Sign-in uses OAuth with PKCE, on T3 Code's own page. The token stays in the server, in `sign-in.json` in your user folder (`%LOCALAPPDATA%\Orcha`, `~/Library/Application Support/Orcha` or `~/.config/orcha`), readable only by you. It is not encrypted.
+- Orcha uses the narrower of what you chose in Orcha and what you approved in T3 Code. For read-only, the code itself is limited to reading.
+- git runs without a shell, with a time limit, and is never allowed to write.
+- Programs that already run under your own user account can read the token file and the address. Orcha cannot protect against those.
