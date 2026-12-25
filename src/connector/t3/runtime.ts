@@ -6,8 +6,11 @@ export const NOT_RUNNING = "T3 Code isn't running.";
 
 export type FindT3 = () => Promise<string>;
 
+/** The folder T3 Code keeps its data in. */
+export const t3Home = () => process.env.T3CODE_HOME?.trim() || join(homedir(), ".t3");
+
 /** T3 Code writes its port here while it runs. Orcha only ever talks to it on this computer. */
-export async function findT3(home = process.env.T3CODE_HOME?.trim() || join(homedir(), ".t3")): Promise<string> {
+export async function findT3(home = t3Home()): Promise<string> {
   let port: unknown;
   try {
     port = JSON.parse(await readFile(join(home, "userdata", "server-runtime.json"), "utf8")).port;

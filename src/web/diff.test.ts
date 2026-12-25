@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import type { DiffLine } from "../shared/contract";
-import { codeLifetime } from "./access";
 import { numbered, splitPath, webLink } from "./diff";
 
 const lines = (...parts: [DiffLine["kind"], string][]) => parts.map(([kind, text]) => ({ kind, text }));
@@ -24,10 +23,4 @@ it("only accepts web links", () => {
   expect(webLink("https://example.com/a")).toBe("https://example.com/a");
   expect(webLink("http://127.0.0.1:3773/")).not.toBeNull();
   for (const url of ["javascript:alert(1)", " JAVASCRIPT:alert(1)", "data:text/html,x", "file:///c:/", "not a url", ""]) expect(webLink(url)).toBeNull();
-});
-
-it("says how long a code works only when the command does", () => {
-  expect(codeLifetime("t3 auth pairing create --ttl 15m")).toBe("15 minutes");
-  expect(codeLifetime("x --ttl=1h")).toBe("1 hour");
-  expect(codeLifetime("t3 auth pairing create")).toBeNull();
 });

@@ -4,7 +4,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { extname, join, relative, sep } from "node:path";
-import type { Access, Answers, ConnectionState, OrchaClient } from "../shared/contract";
+import type { Answers, ConnectionState, OrchaClient } from "../shared/contract";
 
 export interface ServerOptions {
   /** What the API exposes. Same interface the browser uses. */
@@ -63,11 +63,6 @@ function text(body: Body, name: string, max = 500): string {
   return value;
 }
 
-function access(body: Body): Access {
-  if (body.access !== "read-only" && body.access !== "messaging") throw new Error('"access" must be "read-only" or "messaging".');
-  return body.access;
-}
-
 function answers(body: Body): Answers {
   const entries = isObject(body.answers) ? Object.entries(body.answers) : null;
   const valid = entries?.every(
@@ -81,8 +76,7 @@ function answers(body: Body): Answers {
 
 /** Every POST the API accepts. A Map, so that names like "constructor" are not found. */
 const METHODS = new Map<string, (client: OrchaClient, body: Body) => Promise<unknown>>([
-  ["signIn", (client, body) => client.signIn(access(body))],
-  ["cancelSignIn", (client) => client.cancelSignIn()],
+  ["signIn", (client) => client.signIn()],
   ["signOut", (client) => client.signOut()],
   ["questions", (client, body) => client.questions(text(body, "agentId"))],
   ["answer", (client, body) => client.answer(text(body, "agentId"), text(body, "questionId"), answers(body))],

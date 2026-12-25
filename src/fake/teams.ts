@@ -8,10 +8,9 @@ export const SCENARIOS = {
   huge: "120 agents",
   projects: "Several projects",
   waiting: "Waiting for you",
-  "read-only": "Read-only",
   empty: "No agents",
   "signed-out": "First run",
-  "sign-in-problem": "First run, code expired",
+  "sign-in-problem": "First run, connecting fails once",
   loading: "Connecting",
   disconnected: "Disconnected",
   "never-connected": "Disconnected from the start",
@@ -147,11 +146,10 @@ export function addTokens(agents: readonly Agent[]): TokenUsage {
   );
 }
 
-export function snapshotOf(agents: readonly Agent[], access: Snapshot["access"], hasLimits = true): Snapshot {
+export function snapshotOf(agents: readonly Agent[], hasLimits = true): Snapshot {
   const counted = agents.some((a) => a.tokens !== null);
   return {
     capturedAt: new Date().toISOString(),
-    access,
     agents,
     usage: {
       today: counted ? addTokens(agents) : null,

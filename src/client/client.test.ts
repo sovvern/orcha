@@ -9,7 +9,7 @@ import { createHttpClient } from "./index";
 const FAST = { silenceMs: 5_000, firstRetryMs: 20, longestRetryMs: 40 };
 const STOPPED = "Orcha has stopped. Close it and open it again.";
 const OPEN_LINK = "This page is out of date. Open Orcha again.";
-const SNAPSHOT: Snapshot = { capturedAt: "Olá 👋", access: "messaging", agents: [], usage: { today: null, partial: false, limits: [] } };
+const SNAPSHOT: Snapshot = { capturedAt: "Olá 👋", agents: [], usage: { today: null, partial: false, limits: [] } };
 const CONNECTED: ConnectionState = { kind: "connected", snapshot: SNAPSHOT };
 
 const realFetch = globalThis.fetch;
@@ -30,9 +30,6 @@ const backend: OrchaClient = {
     return () => void listeners.delete(listener);
   },
   signIn: async () => {},
-  cancelSignIn: async () => {
-    throw new Error("Cancelled by the server.");
-  },
   signOut: async () => {},
   questions: async () => [],
   answer: async () => {},
@@ -129,8 +126,8 @@ it("reports connecting at once, then shares one stream between listeners", async
 
   first.stop();
   first.stop();
-  listeners.forEach((listener) => listener({ kind: "signed-out", signIn: null }));
-  await vi.waitFor(() => expect(second.latest()).toEqual({ kind: "signed-out", signIn: null }));
+  listeners.forEach((listener) => listener({ kind: "signed-out" }));
+  await vi.waitFor(() => expect(second.latest()).toEqual({ kind: "signed-out" }));
   expect(first.latest()).toEqual(CONNECTED);
   second.stop();
   await vi.waitFor(() => expect(listeners.size).toBe(0));
@@ -148,7 +145,7 @@ it("works when React subscribes, unsubscribes and subscribes again", async () =>
 });
 
 it("reads events split at any byte", async () => {
-  const bytes = new TextEncoder().encode(`: still here\n\ndata: ${JSON.stringify(CONNECTED)}\n\ndata: {"kind":"signed-out","signIn":null}\n\n`);
+  const bytes = new TextEncoder().encode(`: still here\n\ndata: ${JSON.stringify(CONNECTED)}\n\ndata: {"kind":"signed-out"}\n\n`);
   const body = new ReadableStream<Uint8Array>({
     start(controller) {
       for (const byte of bytes) controller.enqueue(Uint8Array.of(byte));
@@ -156,7 +153,7 @@ it("reads events split at any byte", async () => {
   });
   vi.stubGlobal("fetch", async () => new Response(body));
   const { states } = watch(createHttpClient(FAST));
-  await vi.waitFor(() => expect(states).toEqual([{ kind: "connecting" }, CONNECTED, { kind: "signed-out", signIn: null }]));
+  await vi.waitFor(() => expect(states).toEqual([{ kind: "connecting" }, CONNECTED, { kind: "signed-out" }]));
 });
 
 it("keeps the last map when the server stops, and keeps trying", async () => {
@@ -196,16 +193,11 @@ it("treats a long silence as a lost connection and reconnects", async () => {
 
 it("returns results and rejects with plain messages", async () => {
   const client = createHttpClient(FAST);
-  await client.signIn("read-only");
+  await client.signIn();
   await client.answer("a", "q", { p: ["Yes"] });
   expect(await client.questions("a")).toEqual([]);
   expect(await client.diff("a", "c", "src/a.ts")).toEqual({ path: "src/a.ts", lines: [], truncated: false });
   await expect(client.sendMessage("a", "Hi")).rejects.toThrow("This agent can't be messaged.");
   await server.close();
   await expect(client.messages("a")).rejects.toThrow(STOPPED);
-});
-
-it("passes a cancelled sign-in on to the server", async () => {
-  openPage(server.url);
-  await expect(createHttpClient(FAST).cancelSignIn()).rejects.toThrow("Cancelled by the server.");
 });

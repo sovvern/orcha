@@ -25,7 +25,6 @@ function createClient(): typeof client {
       return () => void listeners.delete(listener);
     }),
     signIn: vi.fn<OrchaClient["signIn"]>(async () => {}),
-    cancelSignIn: vi.fn<OrchaClient["cancelSignIn"]>(async () => {}),
     signOut: vi.fn<OrchaClient["signOut"]>(async () => {}),
     questions: vi.fn<OrchaClient["questions"]>(async () => []),
     answer: vi.fn<OrchaClient["answer"]>(async () => {}),
@@ -240,16 +239,14 @@ describe("app files", () => {
 describe("methods", () => {
   it("passes each call to the client and returns its result", async () => {
     expect(await post("messages", { agentId: "a" })).toMatchObject({ status: 200, body: expect.stringContaining("Olá 👋") as string });
-    expect(await post("signIn", { access: "read-only" })).toMatchObject({ status: 200, body: "null" });
-    await post("cancelSignIn", {});
-    expect(client.cancelSignIn).toHaveBeenCalledOnce();
+    expect(await post("signIn", {})).toMatchObject({ status: 200, body: "null" });
     await post("signOut", {});
     await post("questions", { agentId: "a" });
     await post("answer", { agentId: "a", questionId: "q", answers: { p1: ["Yes", "No"], p2: [] } });
     await post("sendMessage", { agentId: "a", text: "Hello" }, { "Content-Type": "application/json; charset=utf-8" });
     await post("changes", { agentId: "a" });
     expect(JSON.parse((await post("diff", { agentId: "a", changeId: "c", path: "src/a.ts" })).body)).toEqual({ path: "src/a.ts", lines: [], truncated: false });
-    expect(client.signIn).toHaveBeenCalledWith("read-only");
+    expect(client.signIn).toHaveBeenCalledOnce();
     expect(client.signOut).toHaveBeenCalledOnce();
     expect(client.questions).toHaveBeenCalledWith("a");
     expect(client.answer).toHaveBeenCalledWith("a", "q", { p1: ["Yes", "No"], p2: [] });
@@ -261,7 +258,7 @@ describe("methods", () => {
   it("refuses bodies with wrong, missing or oversized fields", async () => {
     const answer = (answers: unknown) => ["answer", { agentId: "a", questionId: "q", answers }] as const;
     const bad: (readonly [string, unknown])[] = [
-      ["signIn", {}], ["signIn", { access: "full" }], ["signIn", { access: ["messaging"] }], ["signIn", '{"__proto__":{"access":"messaging"}}x'],
+      ["signIn", []], ["signIn", ""],
       ["messages", {}], ["messages", { agentId: 1 }], ["messages", { agentId: "" }], ["messages", { agentId: "a".repeat(501) }],
       ["messages", []], ["messages", "null"], ["messages", '"a"'], ["messages", ""], ["messages", "{"],
       ["sendMessage", { agentId: "a", text: "a".repeat(100_001) }], ["sendMessage", { agentId: "a", text: { a: 1 } }],

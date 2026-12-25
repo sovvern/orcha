@@ -12,7 +12,7 @@ Orcha is unofficial. It is not affiliated with or endorsed by T3 Tools, Inc.
 
 ## Install it
 
-1. Open `Orcha Setup 0.1.0.exe`.
+1. Open `Orcha Setup 0.2.0.exe`.
 2. Windows may show a blue warning, "Windows protected your PC". That is because the installer is **not signed**, so Windows cannot tell who made it. Only go on if you got the file from someone you trust, or built it yourself. Then choose **More info** and **Run anyway**.
 3. Orcha installs for you only, without asking for an administrator, and opens. Later, find **Orcha** in the Start menu.
 
@@ -20,15 +20,11 @@ Closing the window stops Orcha completely. Only one copy runs at a time. There a
 
 ## Connect it to T3 Code
 
-The first time, Orcha guides you through these steps:
+Open Orcha and press **Connect**. There is no code to copy and no page to approve.
 
-1. Choose **read-only** (look, but change nothing) or **messaging** (also send messages and answer questions).
-2. Copy the command Orcha shows, paste it into PowerShell and press Enter. It prints a code that works once.
-3. Open the T3 Code page Orcha links to. It opens in your normal browser. Enter the code, and choose the access level. T3 Code selects "Auto" by itself, so change it:
-   - **Read only** if you chose read-only.
-   - **Full access** if you chose messaging. A lower level also works, but then Orcha can only message agents that run at that level or below. Full access also covers T3 Code's settings and source control. Orcha does not use those.
+Behind that button, Orcha asks T3 Code's own command for a code that works once and uses it straight away. This gives Orcha **Full access** in T3 Code for 30 days. T3 Code only lets an app message agents at or below the app's own level, and most agents run with full access. Full access also covers stopping agents, T3 Code's settings and source control. Orcha does not use those.
 
-You enter the code only on T3 Code's own page. Orcha never sees it. The sign-in lasts 30 days.
+Orcha never connects by itself, only when you press the button. After 30 days it asks you to press it again. To take the access away, open the **T3 Code** menu at the top right of Orcha and choose **Disconnect**.
 
 ## Good to know
 
@@ -46,7 +42,7 @@ Orcha has no account, no tracking and no server of its own. It reads your agents
 
 ## Remove it
 
-1. Sign out in Orcha first. That removes its access from T3 Code. You can also do this in T3 Code under **Settings, Sharing & access**.
+1. Choose **Disconnect** in Orcha first. That removes its access from T3 Code. You can also do this in T3 Code under **Settings, Sharing & access**.
 2. Uninstall **Orcha** in Windows under **Settings, Apps, Installed apps**.
 
 Uninstalling also deletes the sign-in and settings saved on this computer. If you skip step 1, T3 Code still lists Orcha until the sign-in runs out, although nothing on your computer can use it any more.
@@ -56,8 +52,8 @@ Uninstalling also deletes the sign-in and settings saved on this computer. If yo
 | What you see | What to do |
 | --- | --- |
 | "T3 Code isn't running" | Start T3 Code. Orcha connects by itself. |
-| T3 Code refuses the code | Codes work once and for 15 minutes. Get a new one, and choose the access level you picked in Orcha. |
-| The `t3` command is not found | Open T3 Code once, then start signing in again in Orcha. |
+| Orcha couldn't find T3 Code's own command | Open T3 Code once, then press Connect again. |
+| T3 Code didn't let Orcha connect | Check that T3 Code is open and up to date, then press Connect again. |
 | "Orcha had to stop" | Open Orcha again. |
 
 ## Build it yourself

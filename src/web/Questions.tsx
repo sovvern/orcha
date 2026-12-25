@@ -127,19 +127,3 @@ export function QuestionForm({ question, agentId, title, more, headingRef, onSen
     </form>
   );
 }
-
-export function QuestionText({ question, title }: { question: Question; title: string }) {
-  return (
-    <section className="question" aria-labelledby="question-title">
-      <h3 id="question-title">{title}</h3>
-      {question.parts.map((part) => (
-        <div key={part.id} className="part">
-          <p dir="auto">{part.text}</p>
-          {part.options.length > 0 ? (
-            <ul>{part.options.map((o, i) => <li key={i} dir="auto">{o.label}{o.description ? <span className="quiet">{o.description}</span> : null}</li>)}</ul>
-          ) : null}
-        </div>
-      ))}
-    </section>
-  );
-}

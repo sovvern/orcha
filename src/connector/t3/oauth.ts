@@ -1,135 +1,63 @@
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { createServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
-import type { Access } from "../../shared/contract";
-import { t3Command } from "./command";
+import { createHash, randomBytes } from "node:crypto";
 import type { StoredSignIn } from "./tokenStore";
 
-const REFUSED = "The sign-in was not approved.";
-const FAILED = "T3 Code could not finish the sign-in. Try again with a new code.";
+const FAILED = "T3 Code could not finish connecting. Try again.";
 const TIMEOUT = 10_000;
-
-/**
- * T3's page lets the person pick any level, whatever Orcha asked for. A code limited to reading
- * cannot approve more than reading, even when the wrong level is picked.
- */
-export const codeCommand = (access: Access) =>
-  `${t3Command()} auth pairing create --ttl 15m${access === "read-only" ? " --scope orchestration:read" : ""}`;
-
-export interface SignInAttempt {
-  readonly url: string;
-  /** Resolves once the person approved. Rejects with a message for the person. */
-  readonly result: Promise<StoredSignIn>;
-  cancel(): void;
-}
+/** T3 sends the browser here after an approval. Orcha reads the answer itself, so nothing listens there. */
+const REDIRECT = "http://127.0.0.1/orcha";
 
 const random = () => randomBytes(32).toString("base64url");
-const same = (a: string, b: string) => {
-  const [left, right] = [Buffer.from(a), Buffer.from(b)];
-  return left.length === right.length && timingSafeEqual(left, right);
-};
 
-/** OAuth with PKCE. T3's page sends the browser back to a one-time address on this computer. */
-export async function startSignIn(origin: string, access: Access): Promise<SignInAttempt> {
-  const state = random();
+/**
+ * Asks T3 Code for access, and approves it with a one-time code from T3's own command. This is the
+ * request that T3's approval page makes. The person agrees by pressing Connect in Orcha.
+ * OAuth with PKCE, so what T3 answers is of no use to anyone else.
+ */
+export async function requestAccess(origin: string, createCode: () => Promise<string>): Promise<StoredSignIn> {
   const verifier = random();
-  let settle!: (code: string) => void;
-  let refuse!: (error: Error) => void;
-  const code = new Promise<string>((resolve, reject) => {
-    settle = resolve;
-    refuse = reject;
-  });
+  const state = random();
+  const resource = `${origin}/mcp`;
+  // First, so that no code is made when T3 is not there.
+  const { client_id: clientId } = await post(`${origin}/oauth/mcp/register`, "application/json", JSON.stringify({
+    client_name: "Orcha",
+    redirect_uris: [REDIRECT],
+    grant_types: ["authorization_code"],
+    token_endpoint_auth_method: "none",
+  }));
+  if (typeof clientId !== "string") throw new Error(FAILED);
 
-  let host = "";
-  const server = createServer((request, response) => {
-    const answer = (status: number, text: string) => {
-      response.writeHead(status, {
-        "content-type": "text/plain; charset=utf-8",
-        "cache-control": "no-store",
-        "referrer-policy": "no-referrer",
-        "x-content-type-options": "nosniff",
-        connection: "close",
-      });
-      response.end(text);
-    };
-    // Any website can send requests here, so nothing in one may throw.
-    const url = URL.parse(request.url ?? "/", `http://${host}`);
-    if (request.method !== "GET" || request.headers.host !== host || url?.pathname !== "/callback") return answer(404, "Not found.");
-    const query = url.searchParams;
-    const issuer = query.get("iss");
-    if (!same(query.get("state") ?? "", state) || (issuer !== null && issuer !== origin)) return answer(400, "This sign-in link is out of date.");
-    const received = query.get("code");
-    if (received === null) {
-      answer(200, "Orcha was not given access. You can close this tab.");
-      return refuse(new Error(REFUSED));
-    }
-    answer(200, "You can close this tab and go back to Orcha.");
-    settle(received);
-  });
-  await listen(server);
-  host = `127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const redirect = `http://${host}/callback`;
-  const cancel = () => {
-    server.close();
-    refuse(new Error(REFUSED));
-  };
+  const { redirectTo } = await post(`${origin}/oauth/mcp/decision`, "application/json", JSON.stringify({
+    authorization: {
+      response_type: "code",
+      client_id: clientId,
+      redirect_uri: REDIRECT,
+      code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+      code_challenge_method: "S256",
+      state,
+      resource,
+    },
+    // T3 only lets an app message agents at or below its own level, and most run with full access.
+    decision: { _tag: "pairing-code", access: "full-access", code: await createCode() },
+  }));
+  const answer = typeof redirectTo === "string" ? URL.parse(redirectTo)?.searchParams : null;
+  const code = answer?.get("code");
+  if (!code || answer?.get("state") !== state) throw new Error(FAILED);
 
-  try {
-    const registered = await post(`${origin}/oauth/mcp/register`, "application/json", JSON.stringify({
-      client_name: "Orcha",
-      redirect_uris: [redirect],
-      grant_types: ["authorization_code"],
-      token_endpoint_auth_method: "none",
-    }));
-    const clientId = registered.client_id;
-    if (typeof clientId !== "string") throw new Error(FAILED);
-    const resource = `${origin}/mcp`;
-    const result = code
-      .then(async (received) => {
-        const granted = await post(`${origin}/oauth/mcp/token`, "application/x-www-form-urlencoded", new URLSearchParams({
-          grant_type: "authorization_code",
-          code: received,
-          redirect_uri: redirect,
-          client_id: clientId,
-          code_verifier: verifier,
-          resource,
-        }).toString());
-        return readGrant(granted, access);
-      })
-      .finally(() => server.close());
-    // Whoever cancels may no longer be listening.
-    result.catch(() => {});
-    return {
-      url: `${origin}/oauth/mcp/authorize?${new URLSearchParams({
-        response_type: "code",
-        client_id: clientId,
-        redirect_uri: redirect,
-        code_challenge: createHash("sha256").update(verifier).digest("base64url"),
-        code_challenge_method: "S256",
-        state,
-        resource,
-      })}`,
-      result,
-      cancel,
-    };
-  } catch (error) {
-    code.catch(() => {});
-    cancel();
-    throw error;
-  }
-}
-
-function readGrant(granted: Record<string, unknown>, wanted: Access): StoredSignIn {
+  const granted = await post(`${origin}/oauth/mcp/token`, "application/x-www-form-urlencoded", new URLSearchParams({
+    grant_type: "authorization_code",
+    code,
+    redirect_uri: REDIRECT,
+    client_id: clientId,
+    code_verifier: verifier,
+    resource,
+  }).toString());
   const { access_token: token, expires_in: seconds, scope } = granted;
   if (typeof token !== "string" || typeof seconds !== "number") throw new Error(FAILED);
-  const scopes = typeof scope === "string" ? scope.split(" ") : [];
-  return {
-    token,
-    // The narrower of what was asked for and what was approved.
-    access: wanted === "messaging" && scopes.includes("orchestration:operate") ? "messaging" : "read-only",
-    full: scopes.includes("settings:write"),
-    expiresAt: Date.now() + seconds * 1_000,
-  };
+  if (typeof scope !== "string" || !scope.split(" ").includes("orchestration:operate")) {
+    await revoke(origin, token).catch(() => {});
+    throw new Error("T3 Code didn't allow Orcha to message agents.");
+  }
+  return { token, expiresAt: Date.now() + seconds * 1_000 };
 }
 
 export async function revoke(origin: string, token: string): Promise<void> {
@@ -159,9 +87,3 @@ async function post(url: string, type: string, body: string): Promise<Record<str
   }
   throw new Error(FAILED);
 }
-
-const listen = (server: Server) =>
-  new Promise<void>((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", resolve);
-  });

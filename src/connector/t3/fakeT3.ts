@@ -63,28 +63,26 @@ export async function startFakeT3() {
     refuseOnce: false,
     /** How long MCP calls take, in milliseconds. */
     delay: 0,
-    /** How long making a sign-in link takes. */
-    linkDelay: 0,
+    /** How long T3 takes to answer a request for access. */
+    signInDelay: 0,
     /** Moves the last thread to the front after the first page, as an update there would. */
     moveOnce: false,
     /** Removes the first thread after the first page. */
     archiveOnce: false,
     sendFailure: null as { code: string; message: string } | null,
     respondFailure: null as { code: string; message: string } | null,
-    /** What T3's page does when the person approves or declines. Returns the address it sends the browser to. */
-    decide(url: string, approve: boolean, changes: Record<string, string> = {}) {
-      const asked = new URL(url).searchParams;
-      const back = new URL(asked.get("redirect_uri")!);
-      if (approve) {
-        const code = randomUUID();
-        codes.set(code, { challenge: asked.get("code_challenge")!, clientId: asked.get("client_id")!, redirect: asked.get("redirect_uri")! });
-        back.searchParams.set("code", code);
-      } else back.searchParams.set("error", "access_denied");
-      back.searchParams.set("state", asked.get("state")!);
-      back.searchParams.set("iss", fake.origin);
-      for (const [name, value] of Object.entries(changes)) back.searchParams.set(name, value);
-      return back.toString();
+    /** What T3's own command does: makes a code that works once. */
+    async createCode() {
+      const code = `pairing-${randomUUID()}`;
+      pairingCodes.add(code);
+      fake.codesMade.push(code);
+      return code;
     },
+    codesMade: [] as string[],
+    /** What T3's approval receives. */
+    decisions: [] as { authorization: Record<string, string>; decision: Record<string, string> }[],
+    /** Changes what T3 sends back after an approval. */
+    answerWith: {} as Record<string, string>,
     newToken() {
       const token = `token-${randomUUID()}`;
       fake.tokens.add(token);
@@ -96,6 +94,7 @@ export async function startFakeT3() {
         server.closeAllConnections();
       }),
   };
+  const pairingCodes = new Set<string>();
   const codes = new Map<string, { challenge: string; clientId: string; redirect: string }>();
 
   const refuse = (code: string, message: string) => ({ isError: true, structuredContent: { _tag: "OrchestratorMcpFailure", code, message } });
@@ -150,8 +149,17 @@ export async function startFakeT3() {
       response.writeHead(status, { "content-type": "application/json", ...headers });
       response.end(value === undefined ? "" : JSON.stringify(value));
     };
-    if (request.url === "/oauth/mcp/register" && fake.linkDelay) await new Promise((resolve) => setTimeout(resolve, fake.linkDelay));
     if (request.url === "/oauth/mcp/register") return reply(201, { client_id: randomUUID(), ...JSON.parse(body) });
+    if (request.url === "/oauth/mcp/decision") {
+      if (fake.signInDelay) await new Promise((resolve) => setTimeout(resolve, fake.signInDelay));
+      const asked = JSON.parse(body) as (typeof fake.decisions)[number];
+      fake.decisions.push(asked);
+      if (!pairingCodes.delete(asked.decision.code!)) return reply(400, { _tag: "AuthMcpApprovalError", message: `Unknown code ${asked.decision.code}` });
+      const code = randomUUID();
+      const { client_id: clientId, redirect_uri: redirect, code_challenge: challenge, state } = asked.authorization;
+      codes.set(code, { challenge: challenge!, clientId: clientId!, redirect: redirect! });
+      return reply(200, { redirectTo: `${redirect}?${new URLSearchParams({ code, state: state!, iss: fake.origin, ...fake.answerWith })}` });
+    }
     if (request.url === "/oauth/mcp/revoke") {
       const token = new URLSearchParams(body).get("token")!;
       fake.revoked.push(token);

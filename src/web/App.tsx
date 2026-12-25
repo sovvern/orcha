@@ -113,7 +113,7 @@ export function App({ createClient }: { createClient: (demo: Scenario | null) =>
 
   return (
     <div className="app">
-      <TopBar snapshot={snapshot} demo={demo} onDemo={showDemo} onGo={goToNext} access={snapshot && client ? <AccessMenu snapshot={snapshot} client={client} /> : null} />
+      <TopBar snapshot={snapshot} demo={demo} onDemo={showDemo} onGo={goToNext} access={snapshot && client ? <AccessMenu client={client} /> : null} />
       <p className="sr-only" role="status">{said}</p>
       {connection.kind === "disconnected" && connection.last ? (
         <p className="banner" role="status">{connection.reason} Showing the last known state while Orcha keeps trying to reconnect.</p>
@@ -121,7 +121,7 @@ export function App({ createClient }: { createClient: (demo: Scenario | null) =>
       <main>
         <div className="map">
           {connection.kind === "signed-out" && client ? (
-            <FirstRun signIn={connection.signIn} client={client} />
+            <FirstRun client={client} />
           ) : snapshot && snapshot.agents.length > 0 ? (
             <AgentMap key={demo ?? "live"} ref={map} name={demo ? `demo.${demo}` : "live"} agents={agents} selected={selected?.id ?? null} target={target} onSelect={select} />
           ) : (

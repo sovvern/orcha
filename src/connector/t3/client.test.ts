@@ -1,5 +1,4 @@
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
-import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -26,6 +25,7 @@ const create = () =>
       if (!running) throw new Error(NOT_RUNNING);
       return fake.origin;
     },
+    createCode: () => fake.createCode(),
     store: createTokenStore(folder),
     usage,
     git,
@@ -38,17 +38,10 @@ const until = <Kind extends ConnectionState["kind"]>(kind: Kind) =>
     return state() as Extract<ConnectionState, { kind: Kind }>;
   }, 15_000);
 const start = () => client.subscribe((next) => states.push(next));
-const link = () =>
-  vi.waitFor(() => {
-    const now = state();
-    if (now.kind !== "signed-out" || !now.signIn) throw new Error("no link yet");
-    return now.signIn;
-  });
-async function connect(access: "read-only" | "messaging" = "messaging"): Promise<Snapshot> {
+async function connect(): Promise<Snapshot> {
   start();
   await until("signed-out");
-  await client.signIn(access);
-  await fetch(fake.decide((await link()).url, true));
+  await client.signIn();
   const { snapshot } = await until("connected");
   // The map does not wait for the file.
   await vi.waitFor(async () => expect(fake.tokens).toContain((await createTokenStore(folder).load())?.token));
@@ -72,7 +65,6 @@ afterEach(async () => {
 
 test("signs in, shows the whole team over several pages, and remembers the sign-in", async () => {
   const snapshot = await connect();
-  expect(snapshot.access).toBe("messaging");
   expect(snapshot.agents.map(({ id, parentId, role }) => [id, parentId, role])).toEqual([
     ["lead", null, "lead"],
     ["manager", "lead", "manager"],
@@ -90,125 +82,112 @@ test("signs in, shows the whole team over several pages, and remembers the sign-
   await until("connected");
 });
 
+test("connects with one request, for messaging access, and without anything from the person", async () => {
+  await connect();
+  expect(fake.codesMade).toHaveLength(1);
+  expect(fake.decisions).toHaveLength(1);
+  const [{ authorization, decision }] = fake.decisions as [(typeof fake.decisions)[number]];
+  expect(decision).toEqual({ _tag: "pairing-code", access: "full-access", code: fake.codesMade[0] });
+  expect(authorization).toMatchObject({ code_challenge_method: "S256", resource: `${fake.origin}/mcp` });
+  expect(JSON.stringify(states)).not.toContain(fake.codesMade[0]);
+});
+
+test("never connects by itself", async () => {
+  start();
+  await until("signed-out");
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(fake.codesMade).toEqual([]);
+  await connect();
+  fake.tokens.clear();
+  await until("signed-out");
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(fake.codesMade).toHaveLength(1);
+});
+
+test("pressing Connect twice is one sign-in, and none is made while connected", async () => {
+  start();
+  await until("signed-out");
+  await Promise.all([client.signIn(), client.signIn()]);
+  await until("connected");
+  await client.signIn();
+  expect(fake.codesMade).toHaveLength(1);
+  expect(fake.tokens.size).toBe(1);
+});
+
+test("explains why it could not connect, without the code, and works the next time", async () => {
+  start();
+  await until("signed-out");
+  running = false;
+  await expect(client.signIn()).rejects.toThrow(NOT_RUNNING);
+  expect(fake.codesMade).toEqual([]);
+  running = true;
+  const { createCode } = fake;
+  fake.createCode = async () => "invented";
+  const refused = await client.signIn().catch((error: Error) => error);
+  expect(String(refused)).toContain("could not finish connecting");
+  expect(JSON.stringify(refused, Object.getOwnPropertyNames(refused))).not.toContain("invented");
+  fake.createCode = createCode;
+  fake.answerWith = { state: "wrong" };
+  await expect(client.signIn()).rejects.toThrow("could not finish connecting");
+  fake.answerWith = { code: "wrong" };
+  await expect(client.signIn()).rejects.toThrow("could not finish connecting");
+  expect(state()).toEqual({ kind: "signed-out" });
+  expect(await readdir(folder)).toEqual([]);
+  fake.answerWith = {};
+  await client.signIn();
+  await until("connected");
+});
+
+test("gives back access that is too narrow for messaging", async () => {
+  fake.scope = "orchestration:read";
+  start();
+  await until("signed-out");
+  await expect(client.signIn()).rejects.toThrow("didn't allow Orcha to message");
+  expect(fake.tokens.size).toBe(0);
+  expect(state()).toEqual({ kind: "signed-out" });
+});
+
+test("disconnecting while a sign-in is under way wins, and connecting again right after works", async () => {
+  start();
+  await until("signed-out");
+  fake.signInDelay = 100;
+  const first = client.signIn();
+  await vi.waitFor(() => expect(fake.codesMade).toHaveLength(1));
+  await client.signOut();
+  const second = client.signIn();
+  await Promise.all([first, second]);
+  await until("connected");
+  expect(fake.tokens.size).toBe(1);
+  await vi.waitFor(async () => expect(fake.tokens).toContain((await createTokenStore(folder).load())?.token));
+});
+
+test("a sign-in that cannot be saved works until Orcha stops", async () => {
+  client.close();
+  client = createT3Client({
+    findT3: async () => fake.origin,
+    createCode: () => fake.createCode(),
+    store: { ...createTokenStore(folder), save: () => Promise.reject(new Error("full")) },
+    usage,
+    git,
+    interval: 10,
+  });
+  start();
+  await until("signed-out");
+  await client.signIn();
+  await until("connected");
+});
+
+test("keeps a messaging sign-in from version 0.1, but not a read-only one", async () => {
+  const save = (access: string) => writeFile(join(folder, "sign-in.json"), JSON.stringify({ token: "t", access, full: true, expiresAt: Date.now() + 60_000 }));
+  await save("messaging");
+  expect(await createTokenStore(folder).load()).toMatchObject({ token: "t" });
+  await save("read-only");
+  expect(await createTokenStore(folder).load()).toBeNull();
+});
+
 test("reads answers sent as an event stream", async () => {
   fake.stream = true;
   expect((await connect()).agents).toHaveLength(3);
-});
-
-test("stays read-only when either side wants that", async () => {
-  expect((await connect("read-only")).access).toBe("read-only");
-  await expect(client.sendMessage("lead", "Hi")).rejects.toThrow("read-only");
-  await expect(client.answer("lead", "q", {})).rejects.toThrow("read-only");
-  fake.scope = "orchestration:read";
-  await client.signIn("messaging");
-  await fetch(fake.decide((await link()).url, true));
-  expect((await until("connected")).snapshot.access).toBe("read-only");
-  expect(fake.calls.filter((call) => call.tool === "t3_thread_send")).toEqual([]);
-});
-
-test("a read-only sign-in asks for a code that cannot approve more", async () => {
-  await client.signIn("read-only");
-  start();
-  expect((await link()).codeCommand).toMatch(/ auth pairing create --ttl 15m --scope orchestration:read$/);
-});
-
-test("ignores forged answers to the sign-in, then explains a refusal and offers a fresh link", async () => {
-  start();
-  await client.signIn("messaging");
-  const first = await link();
-  expect((await fetch(fake.decide(first.url, true, { state: "wrong" }))).status).toBe(400);
-  expect((await fetch(fake.decide(first.url, true, { iss: "http://evil.example" }))).status).toBe(400);
-  expect(state().kind).toBe("signed-out");
-  expect(fake.tokens.size).toBe(0);
-  await fetch(fake.decide(first.url, false));
-  await vi.waitFor(async () => expect((await link()).problem).toBe("The sign-in was not approved."));
-  expect((await link()).url).not.toBe(first.url);
-  await fetch(fake.decide((await link()).url, true));
-  await until("connected");
-});
-
-test("a code that T3 rejects does not sign in", async () => {
-  start();
-  await client.signIn("messaging");
-  await fetch(fake.decide((await link()).url, true, { code: "invented" }));
-  await vi.waitFor(async () => expect((await link()).problem).toContain("could not finish"));
-  expect(await readdir(folder)).toEqual([]);
-});
-
-test("starting over closes the earlier sign-in address", async () => {
-  start();
-  await client.signIn("messaging");
-  const first = await link();
-  await client.signIn("messaging");
-  await vi.waitFor(async () => expect((await link()).url).not.toBe(first.url));
-  await expect(fetch(fake.decide(first.url, true))).rejects.toThrow();
-});
-
-test("signing in again replaces and revokes the earlier sign-in", async () => {
-  await connect("read-only");
-  const [old] = fake.tokens;
-  await client.signIn("messaging");
-  expect(fake.tokens.has(old!)).toBe(true);
-  await fetch(fake.decide((await link()).url, true));
-  expect((await until("connected")).snapshot.access).toBe("messaging");
-  await vi.waitFor(() => expect(fake.revoked).toEqual([old]));
-});
-
-test("a sign-in that cannot start leaves the existing connection alone", async () => {
-  await connect();
-  running = false;
-  await expect(client.signIn("messaging")).rejects.toThrow(NOT_RUNNING);
-  await until("disconnected");
-  running = true;
-  await until("connected");
-});
-
-test("strange requests to the sign-in address are refused without harm", async () => {
-  start();
-  await client.signIn("messaging");
-  const { url } = await link();
-  const back = new URL(new URL(url).searchParams.get("redirect_uri")!);
-  for (const path of ["//", `/callback?state=${encodeURIComponent("é".repeat(43))}`, "/callback"]) {
-    const status = await new Promise((resolve, reject) => {
-      request({ host: back.hostname, port: back.port, path }, (response) => resolve(response.resume().statusCode)).once("error", reject).end();
-    });
-    expect(status).toBeGreaterThanOrEqual(400);
-  }
-  await fetch(fake.decide(url, true));
-  await until("connected");
-});
-
-test("a look at T3 under way when changing access does not replace the sign-in link", async () => {
-  await connect("read-only");
-  // The look ends, and plans the next one, while the link is being made.
-  fake.delay = 20;
-  fake.linkDelay = 200;
-  const { length } = fake.calls;
-  await vi.waitFor(() => expect(fake.calls.length).toBeGreaterThan(length), { interval: 2 });
-  await client.signIn("messaging");
-  const { url } = await link();
-  await new Promise((resolve) => setTimeout(resolve, 700));
-  expect((await link()).url).toBe(url);
-  await client.cancelSignIn();
-  fake.threads.push(thread("new"));
-  await vi.waitFor(() => expect((state() as { snapshot: Snapshot }).snapshot.agents).toHaveLength(4), 4_000);
-});
-
-test("opening the page while the link is being made does not replace the link", async () => {
-  const leave = start();
-  await until("signed-out");
-  await client.signIn("read-only");
-  await fetch(fake.decide((await link()).url, true));
-  await until("connected");
-  leave();
-  await new Promise((resolve) => setTimeout(resolve, 50));
-  fake.delay = 30;
-  const starting = client.signIn("messaging");
-  start();
-  await starting;
-  const { url } = await link();
-  await new Promise((resolve) => setTimeout(resolve, 250));
-  expect((await link()).url).toBe(url);
 });
 
 test("a sign-in file that cannot be deleted does no harm", async () => {
@@ -216,6 +195,7 @@ test("a sign-in file that cannot be deleted does no harm", async () => {
   const store = createTokenStore(folder);
   client = createT3Client({
     findT3: async () => fake.origin,
+    createCode: () => fake.createCode(),
     store: { ...store, clear: () => Promise.reject(new Error("EPERM C:/private/path")) },
     usage,
     git,
@@ -223,7 +203,7 @@ test("a sign-in file that cannot be deleted does no harm", async () => {
   });
   await connect();
   await client.signOut();
-  expect(state()).toEqual({ kind: "signed-out", signIn: null });
+  expect(state()).toEqual({ kind: "signed-out" });
   expect(fake.tokens.size).toBe(0);
   await connect();
   fake.tokens.clear();
@@ -233,37 +213,11 @@ test("a sign-in file that cannot be deleted does no harm", async () => {
 test("signing in right after signing out starts afresh", async () => {
   await connect();
   const leaving = client.signOut();
-  await client.signIn("read-only");
+  await client.signIn();
   await leaving;
-  await fetch(fake.decide((await link()).url, true));
-  expect((await until("connected")).snapshot.access).toBe("read-only");
+  expect((await until("connected")).snapshot.agents).toHaveLength(3);
   await vi.waitFor(async () => expect(fake.tokens).toContain((await createTokenStore(folder).load())?.token));
   expect(fake.tokens.size).toBe(1);
-});
-
-test("a sign-in that cannot be saved keeps the earlier one for next time", async () => {
-  await connect("read-only");
-  client.close();
-  const store = createTokenStore(folder);
-  client = createT3Client({ findT3: async () => fake.origin, store: { ...store, save: () => Promise.reject(new Error("full")) }, usage, git, interval: 10 });
-  states = [];
-  start();
-  await until("connected");
-  await client.signIn("messaging");
-  await fetch(fake.decide((await link()).url, true));
-  await vi.waitFor(() => expect(state()).toMatchObject({ kind: "connected", snapshot: { access: "messaging" } }));
-  expect(fake.tokens).toContain((await store.load())?.token);
-});
-
-test("a declined change of access while T3 is closed goes back to the earlier connection", async () => {
-  await connect("read-only");
-  await client.signIn("messaging");
-  const { url } = await link();
-  running = false;
-  await fetch(fake.decide(url, false));
-  await until("disconnected");
-  running = true;
-  expect((await until("connected")).snapshot.access).toBe("read-only");
 });
 
 test("signing out while a new sign-in is being saved ends signed out", async () => {
@@ -273,17 +227,17 @@ test("signing out while a new sign-in is being saved ends signed out", async () 
   client.close();
   client = createT3Client({
     findT3: async () => fake.origin,
+    createCode: () => fake.createCode(),
     store: { ...slow, save: (signIn) => (saving(), slow.save(signIn)) },
     usage,
     git,
     interval: 10,
   });
   start();
-  await client.signIn("messaging");
-  await fetch(fake.decide((await link()).url, true));
+  await client.signIn();
   await started;
   await client.signOut();
-  expect(state()).toEqual({ kind: "signed-out", signIn: null });
+  expect(state()).toEqual({ kind: "signed-out" });
   expect(await readdir(folder)).toEqual([]);
   expect(fake.tokens.size).toBe(0);
   await expect(client.changes("lead")).rejects.toThrow("no longer on the map");
@@ -320,7 +274,7 @@ test("signing out revokes the token and deletes it", async () => {
   await connect();
   const [token] = fake.tokens;
   await client.signOut();
-  expect(state()).toEqual({ kind: "signed-out", signIn: null });
+  expect(state()).toEqual({ kind: "signed-out" });
   expect(fake.revoked).toEqual([token]);
   expect(await readdir(folder)).toEqual([]);
 });
@@ -366,8 +320,7 @@ test("reads a thread again only when it changed", async () => {
 test("stops looking when nobody is watching", async () => {
   const leave = start();
   await until("signed-out");
-  await client.signIn("messaging");
-  await fetch(fake.decide((await link()).url, true));
+  await client.signIn();
   await until("connected");
   leave();
   await new Promise((resolve) => setTimeout(resolve, 60));
@@ -417,14 +370,13 @@ test("reads and answers a question with several parts", async () => {
 });
 
 test("sends a message, and explains why T3 refuses one", async () => {
-  fake.scope = "orchestration:read orchestration:operate";
   fake.threads.push(thread("inner", { parentThreadId: "worker", relationshipToParent: "subagent", readOnly: true }));
   await connect();
   await client.sendMessage("lead", " Hello ");
   expect(fake.calls.findLast((call) => call.tool === "t3_thread_send")!.input).toMatchObject({ threadId: "lead", message: "Hello", mode: "auto" });
   await expect(client.sendMessage("inner", "Hi")).rejects.toThrow("inside its manager");
   fake.sendFailure = { code: "runtime_mode_escalation_denied", message: "nope" };
-  await expect(client.sendMessage("lead", "Hi")).rejects.toThrow("choose Full access");
+  await expect(client.sendMessage("lead", "Hi")).rejects.toThrow("connect it again");
 });
 
 test("shows pull requests, but never an address that could run code", async () => {
@@ -453,11 +405,11 @@ test("a worker is compared with the branch its parent is on", async () => {
 });
 
 test("the token file is private to its owner", async () => {
-  await createTokenStore(folder).save({ token: "t", access: "read-only", full: false, expiresAt: Date.now() + 1_000 });
+  await createTokenStore(folder).save({ token: "t", expiresAt: Date.now() + 1_000 });
   expect(await readdir(folder)).toEqual(["sign-in.json"]);
   if (process.platform !== "win32") expect((await stat(join(folder, "sign-in.json"))).mode & 0o777).toBe(0o600);
   expect(JSON.parse(await readFile(join(folder, "sign-in.json"), "utf8")).token).toBe("t");
-  await createTokenStore(folder).save({ token: "old", access: "read-only", full: false, expiresAt: Date.now() - 1 });
+  await createTokenStore(folder).save({ token: "old", expiresAt: Date.now() - 1 });
   expect(await createTokenStore(folder).load()).toBeNull();
 });
 
@@ -475,70 +427,6 @@ test("finds T3's port, and only ever on this computer", async () => {
   expect(await findT3(folder)).toBe("http://127.0.0.1:4000");
   await writeFile(file, JSON.stringify({ port: "4000@evil.example" }));
   await expect(findT3(folder)).rejects.toThrow(NOT_RUNNING);
-});
-
-test("cancelling a first sign-in goes back to signed out, twice too, and closes its address", async () => {
-  start();
-  await client.signIn("messaging");
-  const { url } = await link();
-  await Promise.all([client.cancelSignIn(), client.cancelSignIn()]);
-  expect(state()).toEqual({ kind: "signed-out", signIn: null });
-  await client.cancelSignIn();
-  expect(state()).toEqual({ kind: "signed-out", signIn: null });
-  await expect(fetch(fake.decide(url, true))).rejects.toThrow();
-  expect(fake.tokens.size).toBe(0);
-});
-
-test("cancelling a change of access goes back to the earlier connection and keeps it live", async () => {
-  await connect("read-only");
-  const tokens = [...fake.tokens];
-  await client.signIn("messaging");
-  await link();
-  await client.cancelSignIn();
-  expect(state()).toMatchObject({ kind: "connected", snapshot: { access: "read-only" } });
-  fake.threads.push(thread("new"));
-  await vi.waitFor(() => expect((state() as { snapshot: Snapshot }).snapshot.agents).toHaveLength(4));
-  expect([...fake.tokens]).toEqual(tokens);
-  expect(fake.revoked).toEqual([]);
-});
-
-test("cancelling while the link is still being made leaves no link behind", async () => {
-  await connect("read-only");
-  const starting = client.signIn("messaging");
-  await client.cancelSignIn();
-  await starting;
-  await new Promise((resolve) => setTimeout(resolve, 60));
-  expect(state()).toMatchObject({ kind: "connected", snapshot: { access: "read-only" } });
-});
-
-test("cancelling before the first look finds a saved sign-in again", async () => {
-  await connect("read-only");
-  client.close();
-  client = create();
-  states = [];
-  await client.signIn("messaging");
-  start();
-  await link();
-  await client.cancelSignIn();
-  expect((await until("connected")).snapshot.access).toBe("read-only");
-});
-
-test("cancelling as the approval arrives ends in one clear state with one valid token", async () => {
-  // The delay decides whether the cancel lands before, during or after the exchange of the code.
-  for (const delay of [0, 1, 2, 4, 8, 16]) {
-    await connect("read-only");
-    await client.signIn("messaging");
-    const approved = fetch(fake.decide((await link()).url, true)).catch(() => {});
-    await new Promise((resolve) => setTimeout(resolve, delay));
-    await client.cancelSignIn();
-    await approved;
-    const { snapshot } = await until("connected");
-    await vi.waitFor(() => expect(fake.tokens.size).toBe(1));
-    const saved = JSON.parse(await readFile(join(folder, "sign-in.json"), "utf8"));
-    expect(fake.tokens.has(saved.token)).toBe(true);
-    expect(saved.access).toBe(snapshot.access);
-    await client.signOut();
-  }
 });
 
 test("finds questions that the thread itself does not mention", async () => {
@@ -562,7 +450,7 @@ test("explains refusals without T3's own wording, and asks for enough choices", 
   await connect();
   await expect(client.answer("lead", "r1", { many: ["A"] })).rejects.toThrow("Choose at least 2 answers.");
   fake.respondFailure = { code: "runtime_mode_escalation_denied", message: "Thread x-1 is above" };
-  await expect(client.answer("lead", "r1", { many: ["A", "B"] })).rejects.toThrow("choose Full access");
+  await expect(client.answer("lead", "r1", { many: ["A", "B"] })).rejects.toThrow("connect it again");
   fake.sendFailure = { code: "orchestration_error", message: "Unable to send to thread x-1" };
   await expect(client.sendMessage("lead", "Hi")).rejects.toThrow("Open T3 Code to see why");
   fake.sendFailure = { code: "thread_not_found", message: "x-1" };

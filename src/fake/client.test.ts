@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Agent, ConnectionState, OrchaClient } from "../shared/contract";
-import { APPROVALS, createFakeClient } from "./client";
+import { createFakeClient } from "./client";
 import type { Scenario } from "./teams";
 
 function open(scenario: Scenario) {
@@ -21,16 +21,8 @@ afterEach(() => {
 /** Lets the demo's waiting times pass while a request is running. */
 async function done<T>(request: Promise<T>): Promise<T> {
   request.catch(() => {});
-  await vi.advanceTimersByTimeAsync(500);
+  await vi.advanceTimersByTimeAsync(1_300);
   return request;
-}
-async function approve(what: string) {
-  const channel = new BroadcastChannel(APPROVALS);
-  channel.postMessage(what);
-  // The message travels outside the fake clock.
-  vi.useRealTimers();
-  await new Promise((resolve) => setTimeout(resolve, 1_650));
-  channel.close();
 }
 
 const answerAll = async (client: OrchaClient, id: string) => {
@@ -56,10 +48,6 @@ describe("answering", () => {
     await answerAll(client, "address");
     expect(agent("address").waitingFor).toBeNull();
   });
-  it("refuses in read-only", async () => {
-    const { client } = open("read-only");
-    await expect(answerAll(client, "storefront")).rejects.toThrow();
-  });
   it("can be beaten by an answer given in T3 Code", async () => {
     const { client } = open("large");
     await expect(answerAll(client, "m1")).rejects.toThrow("already answered");
@@ -68,45 +56,23 @@ describe("answering", () => {
 });
 
 describe("connecting", () => {
-  it("waits for approval, then connects with the chosen access", async () => {
+  it("connects in one step", async () => {
     const { client, state } = open("signed-out");
-    expect(state()).toEqual({ kind: "signed-out", signIn: null });
-    await done(client.signIn("messaging"));
-    expect(state()).toMatchObject({ kind: "signed-out", signIn: { access: "messaging", problem: null } });
-    await approve("Full access");
-    expect(state()).toMatchObject({ kind: "connected", snapshot: { access: "messaging" } });
+    expect(state()).toEqual({ kind: "signed-out" });
+    await done(client.signIn());
+    expect(state().kind).toBe("connected");
   });
-  it("reports the wrong choice on the approval page", async () => {
-    const { client, state } = open("signed-out");
-    await done(client.signIn("read-only"));
-    await approve("Auto");
-    expect(state()).toMatchObject({ signIn: { problem: expect.stringContaining("Read only") } });
-  });
-  it("fails the first attempt when asked to, and starting again clears the problem", async () => {
+  it("fails the first attempt when asked to", async () => {
     const { client, state } = open("sign-in-problem");
-    await done(client.signIn("read-only"));
-    await approve("Read only");
-    expect(state()).toMatchObject({ signIn: { problem: "The code ran out before it was used." } });
-    vi.useFakeTimers();
-    await done(client.signIn("read-only"));
-    expect(state()).toMatchObject({ signIn: { problem: null } });
-    await approve("Read only");
-    expect(state()).toMatchObject({ kind: "connected", snapshot: { access: "read-only" } });
-  });
-  it("returns to the map when switching access is cancelled, and to the first screen otherwise", async () => {
-    const team = open("team");
-    await done(team.client.signIn("read-only"));
-    await done(team.client.cancelSignIn());
-    expect(team.state()).toMatchObject({ kind: "connected", snapshot: { access: "messaging" } });
-    const first = open("signed-out");
-    await done(first.client.signIn("read-only"));
-    await done(first.client.cancelSignIn());
-    expect(first.state()).toEqual({ kind: "signed-out", signIn: null });
+    await expect(done(client.signIn())).rejects.toThrow();
+    expect(state().kind).toBe("signed-out");
+    await done(client.signIn());
+    expect(state().kind).toBe("connected");
   });
   it("signs out, and in the errors demo only at the second attempt", async () => {
     const team = open("team");
     await done(team.client.signOut());
-    expect(team.state()).toEqual({ kind: "signed-out", signIn: null });
+    expect(team.state()).toEqual({ kind: "signed-out" });
     const errors = open("errors");
     await expect(done(errors.client.signOut())).rejects.toThrow();
     expect(errors.state().kind).toBe("connected");

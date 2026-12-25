@@ -76,7 +76,7 @@ export function AgentPanel(props: { agent: Agent; snapshot: Snapshot; client: Or
         </div>
       </header>
       <div className="tab-panel" role="tabpanel" id="tab-panel" aria-labelledby={`tab-${tab}`}>
-        {tab === "chat" ? <Chat key={agent.id} {...{ agent, parent, snapshot, client, onSelect }} /> : <Changes key={agent.id} agent={agent} client={client} />}
+        {tab === "chat" ? <Chat key={agent.id} {...{ agent, parent, client, onSelect }} /> : <Changes key={agent.id} agent={agent} client={client} />}
       </div>
     </aside>
   );

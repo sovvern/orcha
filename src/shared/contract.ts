@@ -59,31 +59,17 @@ export interface UsageSummary {
 
 export interface Snapshot {
   readonly capturedAt: string;
-  readonly access: "read-only" | "messaging";
   readonly agents: readonly Agent[];
   readonly usage: UsageSummary;
 }
 
-export type Access = Snapshot["access"];
-
 export type ConnectionState =
   /** First run, or the sign-in expired or was removed. */
-  | { readonly kind: "signed-out"; readonly signIn: SignIn | null }
+  | { readonly kind: "signed-out" }
   | { readonly kind: "connecting" }
   | { readonly kind: "connected"; readonly snapshot: Snapshot }
   /** `last` keeps the map on screen while reconnecting. */
   | { readonly kind: "disconnected"; readonly reason: string; readonly last: Snapshot | null };
-
-/** A sign-in the person still has to approve on T3 Code's own page. Orcha never handles the code. */
-export interface SignIn {
-  readonly access: Access;
-  /** T3 Code's approval page on this computer. */
-  readonly url: string;
-  /** The command that prints the sign-in code, ready to paste into a terminal. */
-  readonly codeCommand: string;
-  /** Why the last attempt failed, in plain words. */
-  readonly problem: string | null;
-}
 
 export interface QuestionOption {
   readonly label: string;
@@ -146,20 +132,18 @@ export interface FileDiff {
 export interface OrchaClient {
   /** Calls `listener` at once with the current state, then on every change. Returns an unsubscribe. */
   subscribe(listener: (state: ConnectionState) => void): () => void;
-  /** Starts signing in. Progress arrives through `subscribe`. Calling it again starts over. */
-  signIn(access: Access): Promise<void>;
   /**
-   * Stops the current sign-in. Goes back to the earlier sign-in if there is one, otherwise to
-   * signed-out. Does nothing when no sign-in is under way or it was just approved.
+   * Connects to T3 Code with messaging access. Needs nothing else from the person, so only call it when
+   * they ask to connect. Rejects with the reason when it did not work.
    */
-  cancelSignIn(): Promise<void>;
+  signIn(): Promise<void>;
   /** Removes Orcha's access from T3 Code. */
   signOut(): Promise<void>;
   questions(agentId: string): Promise<readonly Question[]>;
-  /** Rejects when access is read-only or the question was already answered. */
+  /** Rejects when the question was already answered. */
   answer(agentId: string, questionId: string, answers: Answers): Promise<void>;
   messages(agentId: string): Promise<readonly Message[]>;
-  /** Rejects when access is read-only or the agent cannot be messaged. */
+  /** Rejects when the agent cannot be messaged. */
   sendMessage(agentId: string, text: string): Promise<void>;
   /** Newest first, uncommitted work before commits. Compared with the parent's branch, not main. */
   changes(agentId: string): Promise<readonly Change[]>;

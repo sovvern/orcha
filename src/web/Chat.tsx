@@ -1,10 +1,10 @@
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { Agent, Answers, Message, OrchaClient, Question, Snapshot } from "../shared/contract";
+import type { Agent, Answers, Message, OrchaClient, Question } from "../shared/contract";
 import { summary } from "./answers";
 import { Composer } from "./Composer";
 import { addAnswered, useDesk } from "./desk";
 import { MessageRow } from "./Message";
-import { QuestionForm, QuestionText } from "./Questions";
+import { QuestionForm } from "./Questions";
 import { conversation, type Item, PAGE, rowsOf, windowStart } from "./thread";
 import { TryAgain } from "./TryAgain";
 import { useLoad } from "./useLoad";
@@ -115,9 +115,8 @@ function Thread({ items, ready, questionId, children }: { items: readonly Item[]
   );
 }
 
-export function Chat({ agent, parent, snapshot, client, onSelect }: { agent: Agent; parent: Agent | null; snapshot: Snapshot; client: OrchaClient; onSelect: (id: string) => void }) {
+export function Chat({ agent, parent, client, onSelect }: { agent: Agent; parent: Agent | null; client: OrchaClient; onSelect: (id: string) => void }) {
   const desk = useDesk(agent.id);
-  const readOnly = snapshot.access === "read-only";
   const asks = agent.waitingFor === "question";
   const [handled, setHandled] = useState<readonly string[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
@@ -187,12 +186,7 @@ export function Chat({ agent, parent, snapshot, client, onSelect }: { agent: Age
         {questions.value ? null : <TryAgain what="Couldn’t load this agent’s question." from={questions} />}
         {notice ? <p className="notice" role="status">{notice}</p> : null}
         {asks && questions.value && !question && !notice && handled.length === 0 ? <p className="quiet">This agent is waiting for an answer, but no open question was found. Check its thread in T3 Code.</p> : null}
-        {question && readOnly ? (
-          <>
-            <QuestionText key={question.id} question={question} title="This agent is asking" />
-            <p className="quiet">Orcha is read-only, so answer this in T3 Code. To answer here, open the Read-only menu at the top and switch to messaging.</p>
-          </>
-        ) : question ? (
+        {question ? (
           <QuestionForm key={question.id} question={question} agentId={agent.id} title="This agent needs your answer" more={open.length - 1} headingRef={heading} onSend={(answers) => answer(question, answers)} />
         ) : null}
         {agent.waitingFor === "approval" ? (
@@ -204,22 +198,18 @@ export function Chat({ agent, parent, snapshot, client, onSelect }: { agent: Age
       </Thread>
       {/* Outside the scrolling part, where it is seen from any position. */}
       {thread.value && thread.problem ? <div className="stale"><TryAgain what="Couldn’t check for new messages." from={thread} /></div> : null}
-      {readOnly && question ? null : (
-        <div className="composer">
-          {readOnly ? (
-            <p className="quiet">Orcha is read-only. To message agents, open the Read-only menu at the top and switch to messaging.</p>
-          ) : !agent.canMessage ? (
-            <>
-              <p className="quiet">{question ? "You can answer the question above. Other messages have to go to its manager, because this agent runs inside its manager’s session." : "This agent runs inside its manager’s session, so it can’t be messaged directly."}</p>
-              {parent ? <button type="button" className="button" onClick={() => onSelect(parent.id)}>Message {parent.title}</button> : null}
-            </>
-          ) : holdBack ? (
-            <button type="button" className="link" onClick={() => { setWriting(true); moveFocus.current = "message"; }}>{desk.draft ? "Go back to your unsent message" : "Send a message instead"}</button>
-          ) : (
-            <Composer {...{ agent, parent, client, messages }} fieldRef={field} onFocus={() => setWriting(true)} />
-          )}
-        </div>
-      )}
+      <div className="composer">
+        {!agent.canMessage ? (
+          <>
+            <p className="quiet">{question ? "You can answer the question above. Other messages have to go to its manager, because this agent runs inside its manager’s session." : "This agent runs inside its manager’s session, so it can’t be messaged directly."}</p>
+            {parent ? <button type="button" className="button" onClick={() => onSelect(parent.id)}>Message {parent.title}</button> : null}
+          </>
+        ) : holdBack ? (
+          <button type="button" className="link" onClick={() => { setWriting(true); moveFocus.current = "message"; }}>{desk.draft ? "Go back to your unsent message" : "Send a message instead"}</button>
+        ) : (
+          <Composer {...{ agent, parent, client, messages }} fieldRef={field} onFocus={() => setWriting(true)} />
+        )}
+      </div>
     </div>
   );
 }

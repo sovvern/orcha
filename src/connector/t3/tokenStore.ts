@@ -1,13 +1,9 @@
 import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type { Access } from "../../shared/contract";
 
 export interface StoredSignIn {
   readonly token: string;
-  readonly access: Access;
-  /** T3 granted its highest level, which is needed to message agents that run with full access. */
-  readonly full: boolean;
   readonly expiresAt: number;
 }
 
@@ -36,14 +32,11 @@ export function createTokenStore(folder = orchaFolder()): TokenStore {
   return {
     load: () => inOrder(async () => {
       try {
-        const saved = JSON.parse(await readFile(file, "utf8")) as Partial<StoredSignIn>;
+        const saved = JSON.parse(await readFile(file, "utf8")) as Partial<StoredSignIn> & { access?: unknown };
         if (typeof saved.token !== "string" || typeof saved.expiresAt !== "number" || saved.expiresAt <= Date.now()) return null;
-        return {
-          token: saved.token,
-          access: saved.access === "messaging" ? "messaging" : "read-only",
-          full: saved.full === true,
-          expiresAt: saved.expiresAt,
-        };
+        // Version 0.1 could also be connected without messaging. That has to be connected again.
+        if (saved.access === "read-only") return null;
+        return { token: saved.token, expiresAt: saved.expiresAt };
       } catch {
         return null;
       }

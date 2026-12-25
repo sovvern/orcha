@@ -10,8 +10,8 @@ Only the lead changes this file and `src/shared/`.
 - Teams can be folded, and large teams scroll at a readable size instead of shrinking.
 - Click an agent to read its conversation, message it, answer its questions, and see its commits, uncommitted work, diffs and pull requests.
 - New tokens today, usage limits, and how many agents are working or waiting, along the top.
-- Installs and opens like any other desktop app, in its own window, with no terminal or browser tab to keep open. Windows first; keep the code ready for macOS and Linux. A guided first run connects it to T3.
-- Read-only by default. Messaging is a separate choice.
+- Installs and opens like any other desktop app, in its own window, with no terminal or browser tab to keep open. Windows first; keep the code ready for macOS and Linux. One press on Connect links it to T3, with no code to copy.
+- Always connected with messaging. There is no read-only mode; the person decided this on 25 December 2026.
 
 Not in version 1: automatic updates, a tray icon, starting agents, several machines, a phone app, hosting, accounts.
 
@@ -38,18 +38,19 @@ The interface only talks to an `OrchaClient` (`src/shared/contract.ts`). It has 
 - T3 stores hidden checkpoint commits under `refs/t3/`. Never list them, and never use `git log --all`.
 - T3 does not report tokens. Claude Code's logs in `~/.claude/projects/**/*.jsonl` do. Match them by working folder and count each `message.id` once. When agents share a folder, report usage as unavailable instead of guessing.
 - Messaging a delegated worker also wakes its manager. T3 labels messages from Orcha as sent by an agent.
-- Full access also grants settings and source-control permissions, so ask for read-only unless the person turns messaging on.
+- Full access also grants settings and source-control permissions. The connect screen says so.
 
 - `t3_pending_request` lists, reads and answers questions. It cannot approve permission requests, so send the person to T3 Code for those.
-- The sign-in page needs a code. `t3 auth pairing create --ttl 15m` prints one. Only the person may create a code or approve a sign-in.
+- An approval needs a code. Orcha gets one from `t3 auth pairing create --json` and posts it to `/oauth/mcp/decision`, as T3's page does. A code with fewer scopes than the standard set is refused for full access, and a token from `t3 auth session issue` is refused by `/mcp`. That address is not documented by T3, so check it after T3 updates.
+- Agents may only try this on a separate T3 (`t3 serve --base-dir`), never on the person's own.
 
-Not tested yet: answering an agent's question or approval, messaging an agent mid-task, read-only sign-in.
+Not tested yet: answering an agent's question or approval, messaging an agent mid-task.
 
 ## Desktop app
 
 - Electron. The main process starts the existing connector and local server, and the window opens the server's address. There is no second way to reach the data and no preload script unless one is truly needed.
 - The window keeps `sandbox`, `contextIsolation` and web security on, and Node off. It can only show Orcha's own address. Permission requests are refused.
-- Links open in the person's normal browser, and only T3 Code's approval page on this computer or `https:` addresses. Everything else is blocked.
+- Links open in the person's normal browser, and only `https:` addresses. Everything else is blocked.
 - One copy runs at a time. Opening it again brings the window forward. Closing the window quits Orcha and stops the server. The window remembers its size and position.
 - `npm start` stays as a developer command and is not advertised.
 
@@ -68,7 +69,7 @@ Follow the layout of the approved mockup and the current app shell. They overrid
 - Neutral black (`#0a0a0a`), dotted background, thin curved lines, quiet cards. Selection is white. Colour is only for status and code changes. The person asked for this look, "black and clean like t3 and other famous software", and it replaces the navy of the first mockup.
 - No decorative gradients, glows, badges or filler text. Sentence case.
 - Every status has a text label. Everything works with a keyboard.
-- Check these states: first run, empty, connecting, disconnected, read-only, failed, long names, 36 agents, narrow window.
+- Check these states: first run, empty, connecting, disconnected, failed, long names, 36 agents, narrow window.
 
 Skills in `.claude/skills/`: `impeccable` (main process; its scripts are deliberately not installed), `unslop` (find generic patterns; the direction is already approved, so do not stop to ask), `frontend-design` (type and visual detail), `web-design-guidelines` (final check), `review-animations` (open its `SKILL.md` directly).
 

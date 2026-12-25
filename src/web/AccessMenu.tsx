@@ -1,12 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import type { OrchaClient, Snapshot } from "../shared/contract";
-import { ACCESS_LABEL, rememberAccess, STEP_KEY, WHY_FULL_ACCESS } from "./access";
-import { remember } from "./drafts";
+import type { OrchaClient } from "../shared/contract";
+import { rememberConnected } from "./access";
 import { reasonOf } from "./useLoad";
 
-export function AccessMenu({ snapshot, client }: { snapshot: Snapshot; client: OrchaClient }) {
-  const { access } = snapshot;
-  const other = access === "read-only" ? "messaging" : "read-only";
+export function AccessMenu({ client }: { client: OrchaClient }) {
   const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -16,10 +13,7 @@ export function AccessMenu({ snapshot, client }: { snapshot: Snapshot; client: O
   const signOut = useRef<HTMLButtonElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => {
-    rememberAccess(access);
-    remember(STEP_KEY, "");
-  }, [access]);
+  useEffect(() => rememberConnected(true), []);
 
   useEffect(() => {
     if (!open) return;
@@ -47,30 +41,21 @@ export function AccessMenu({ snapshot, client }: { snapshot: Snapshot; client: O
     };
   }, [open]);
 
-  async function run(work: () => Promise<void>, failure: string) {
+  async function leave() {
     if (busy) return;
     setBusy(true);
     setProblem(null);
+    // Forgotten first: the first screen appears before this call returns, and must not say the connection was lost.
+    rememberConnected(false);
     try {
-      await work();
+      await client.signOut();
     } catch (cause) {
-      setProblem(`${failure} ${reasonOf(cause)}`);
+      rememberConnected(true);
+      setProblem(`Couldn’t disconnect. ${reasonOf(cause)}`);
     } finally {
       setBusy(false);
     }
   }
-
-  const leave = () =>
-    run(async () => {
-      // Forgotten first: the first-run screen appears before this call returns, and must not say the connection expired.
-      rememberAccess(null);
-      try {
-        await client.signOut();
-      } catch (cause) {
-        rememberAccess(access);
-        throw cause;
-      }
-    }, "Couldn’t sign out.");
 
   function confirm(next: boolean) {
     setConfirming(next);
@@ -81,7 +66,7 @@ export function AccessMenu({ snapshot, client }: { snapshot: Snapshot; client: O
   return (
     <div className="access">
       <button ref={button} type="button" className="access-button quiet" popoverTarget="access-menu" aria-expanded={open}>
-        <span className="sr-only">Orcha’s access: </span>{ACCESS_LABEL[access]}
+        <span className="sr-only">Connection to </span>T3 Code
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 6.5 3 3 3-3" /></svg>
       </button>
       <div
@@ -99,33 +84,21 @@ export function AccessMenu({ snapshot, client }: { snapshot: Snapshot; client: O
           }
         }}
       >
-        <h2 id="access-title">{confirming ? "Sign out of T3 Code?" : ACCESS_LABEL[access]}</h2>
+        <h2 id="access-title">{confirming ? "Disconnect from T3 Code?" : "T3 Code"}</h2>
         {confirming ? (
-          <p>Orcha loses its access and the map goes away. Your agents keep working. To come back, connect again with a new code.</p>
-        ) : access === "read-only" ? (
-          <>
-            <p>Orcha can see your agents, their conversations and their code changes. It can’t send anything.</p>
-            <p>With messaging you can also send messages and answer questions here. {WHY_FULL_ACCESS}</p>
-          </>
+          <p>The map goes away and Orcha loses its access. Your agents keep working. You can connect again at any time.</p>
         ) : (
-          <>
-            <p>Orcha can see your agents, send them messages and answer their questions.</p>
-            <p>With read-only, Orcha can look but not send anything.</p>
-          </>
+          <p>Orcha can see your agents, send them messages and answer their questions.</p>
         )}
-        {confirming ? null : <p>Switching means connecting again with a new code.</p>}
         {problem ? <p className="problem" role="alert">{problem}</p> : null}
         <div className="access-actions">
           {confirming ? (
             <>
-              <button type="button" className="button primary" aria-disabled={busy} onClick={() => void leave()}>{busy ? "Signing out…" : problem ? "Try again" : "Sign out"}</button>
-              <button ref={cancel} type="button" className="button" onClick={() => confirm(false)}>Stay signed in</button>
+              <button type="button" className="button primary" aria-disabled={busy} onClick={() => void leave()}>{busy ? "Disconnecting…" : problem ? "Try again" : "Disconnect"}</button>
+              <button ref={cancel} type="button" className="button" onClick={() => confirm(false)}>Stay connected</button>
             </>
           ) : (
-            <>
-              <button type="button" className="button" aria-disabled={busy} onClick={() => void run(() => client.signIn(other), "Couldn’t switch.")}>{busy ? "Starting…" : `Switch to ${ACCESS_LABEL[other].toLowerCase()}`}</button>
-              <button ref={signOut} type="button" className="button" onClick={() => confirm(true)}>Sign out</button>
-            </>
+            <button ref={signOut} type="button" className="button" onClick={() => confirm(true)}>Disconnect</button>
           )}
         </div>
       </div>

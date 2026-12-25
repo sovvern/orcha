@@ -135,8 +135,7 @@ export function createHttpClient(timing = TIMING): OrchaClient {
         state = { kind: "connecting" };
       };
     },
-    signIn: (access) => call("signIn", { access }),
-    cancelSignIn: () => call("cancelSignIn"),
+    signIn: () => call("signIn"),
     signOut: () => call("signOut"),
     questions: (agentId) => call("questions", { agentId }),
     answer: (agentId, questionId, answers) => call("answer", { agentId, questionId, answers }),

@@ -1,18 +1,10 @@
-import type { Access, Agent, ConnectionState, Message, OrchaClient, Question, SignIn } from "../shared/contract";
+import type { Agent, ConnectionState, Message, OrchaClient, Question } from "../shared/contract";
 import { changesOf, diffOf } from "./changes";
 import { LIVE, questionsFor, threadOf } from "./conversations";
 import { agentsFor, type Scenario, snapshotOf } from "./teams";
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const now = () => new Date().toISOString();
-
-/** The demo approval page tells the demo client what was approved. Nothing else uses this. */
-export const APPROVALS = "orcha-demo-sign-in";
-
-const COMMANDS: Record<Access, string> = {
-  "read-only": "t3 auth pairing create --ttl 15m",
-  messaging: `& "C:\\Users\\Example Person\\AppData\\Local\\Programs\\T3 Code\\resources\\app\\bin\\t3.cmd" auth pairing create --scope full --base-dir "C:\\Users\\Example Person\\.t3" --ttl 15m`,
-};
 
 /** Statuses change, and workers come and go, so the map can be checked while it updates. */
 function move(agents: readonly Agent[], tick: number): readonly Agent[] {
@@ -44,40 +36,16 @@ export function createFakeClient(demo: Scenario | null): OrchaClient {
   const scenario = demo ?? "team";
   const small = !["large", "moving"].includes(scenario);
   let agents = small ? agentsFor(scenario).map((a) => detail(a, scenario)) : agentsFor(scenario);
-  let access: Access = scenario === "read-only" ? "read-only" : "messaging";
   const listeners = new Set<(state: ConnectionState) => void>();
   let timer: ReturnType<typeof setInterval> | undefined;
 
-  // The real server remembers an unfinished sign-in when the page is reloaded, so the demo does too.
-  const signInKey = `orcha-demo-sign-in/${scenario}`;
-  const load = (): SignIn | null => {
-    try {
-      return JSON.parse(sessionStorage.getItem(signInKey) ?? "null") as SignIn | null;
-    } catch {
-      return null;
-    }
-  };
-  const save = (value: SignIn | null) => {
-    signIn = value;
-    try {
-      if (value) sessionStorage.setItem(signInKey, JSON.stringify(value));
-      else sessionStorage.removeItem(signInKey);
-    } catch {
-      // Without storage a reload starts over.
-    }
-  };
-  let signIn = load();
-  /** An earlier sign-in still works, so cancelling returns to the map. */
-  let earlier = false;
-  let signedOut = signIn !== null || scenario === "signed-out" || scenario === "sign-in-problem";
-  let problems = scenario === "sign-in-problem" ? 1 : 0;
-  let approvals: BroadcastChannel | undefined;
+  let signedOut = scenario === "signed-out" || scenario === "sign-in-problem";
 
   const state = (): ConnectionState => {
-    if (signedOut) return { kind: "signed-out", signIn };
+    if (signedOut) return { kind: "signed-out" };
     if (scenario === "loading") return { kind: "connecting" };
     if (scenario === "never-connected") return { kind: "disconnected", reason: "T3 Code isn’t running.", last: null };
-    const snapshot = snapshotOf(scenario === "projects" ? byActivity(agents) : agents, access, scenario !== "projects" && scenario !== "no-limits");
+    const snapshot = snapshotOf(scenario === "projects" ? byActivity(agents) : agents, scenario !== "projects" && scenario !== "no-limits");
     return scenario === "disconnected"
       ? { kind: "disconnected", reason: "T3 Code isn’t running.", last: snapshot }
       : { kind: "connected", snapshot };
@@ -140,34 +108,11 @@ export function createFakeClient(demo: Scenario | null): OrchaClient {
     if (!works) throw new Error("T3 Code didn’t answer.");
   };
   /** In the "errors" demo, connecting and signing out fail once each. */
-  const failing = new Set(scenario === "errors" ? ["sign-in", "sign-out"] : []);
+  const failing = new Set(scenario === "errors" ? ["sign-in", "sign-out"] : scenario === "sign-in-problem" ? ["sign-in"] : []);
   const failOnce = async (what: string) => {
     await pause(400);
     if (failing.delete(what)) throw new Error("T3 Code didn’t answer.");
   };
-
-  function waitForApproval() {
-    approvals?.close();
-    approvals = new BroadcastChannel(APPROVALS);
-    approvals.onmessage = async ({ data }: MessageEvent<unknown>) => {
-      const mine = signIn;
-      await pause(1_500);
-      if (!mine || mine !== signIn || mine.problem) return;
-      const wanted = mine.access === "messaging" ? "Full access" : "Read only";
-      if (problems > 0) {
-        problems -= 1;
-        save({ ...mine, problem: "The code ran out before it was used." });
-      } else if (data !== wanted) {
-        save({ ...mine, problem: `T3 Code approved “${data === "Auto" || data === "Read only" || data === "Full access" ? data : "something else"}”, but Orcha needs “${wanted}”.` });
-      } else {
-        access = mine.access;
-        signedOut = false;
-        save(null);
-      }
-      publish();
-    };
-  }
-  if (signIn) waitForApproval();
 
   return {
     subscribe(listener) {
@@ -181,27 +126,16 @@ export function createFakeClient(demo: Scenario | null): OrchaClient {
         timer = undefined;
       };
     },
-    async signIn(wanted) {
+    async signIn() {
+      // About as long as the real one takes.
+      await pause(800);
       await failOnce("sign-in");
-      earlier ||= !signedOut;
-      signedOut = true;
-      save({ access: wanted, url: new URL("/src/fake/approve.html", globalThis.location?.href ?? "http://127.0.0.1").href, codeCommand: COMMANDS[wanted], problem: null });
-      waitForApproval();
-      publish();
-    },
-    async cancelSignIn() {
-      await pause(200);
-      approvals?.close();
-      signedOut = !earlier;
-      save(null);
+      signedOut = false;
       publish();
     },
     async signOut() {
       await failOnce("sign-out");
-      approvals?.close();
-      earlier = false;
       signedOut = true;
-      save(null);
       publish();
     },
     async questions(id) {
@@ -217,7 +151,7 @@ export function createFakeClient(demo: Scenario | null): OrchaClient {
         update(id, { status: "working", waitingFor: null });
         throw new Error("This question was already answered.");
       }
-      if (access === "read-only" || !question) throw new Error("This question can’t be answered any more.");
+      if (!question) throw new Error("This question can’t be answered any more.");
       if (question.parts.some((part) => !answers[part.id]?.some((a) => a.trim()))) throw new Error("Every part needs an answer.");
       answered.add(questionId);
       update(id, openQuestions(id).length > 0 ? {} : { status: "working", waitingFor: null });
@@ -234,7 +168,7 @@ export function createFakeClient(demo: Scenario | null): OrchaClient {
     },
     async sendMessage(id, text) {
       await request(400, id, "write");
-      if (access === "read-only" || !find(id).canMessage) throw new Error("This agent can’t be messaged.");
+      if (!find(id).canMessage) throw new Error("This agent can’t be messaged.");
       add(id, "you", text);
       setTimeout(() => {
         add(id, "agent", "Understood. (This is a demo reply.)");

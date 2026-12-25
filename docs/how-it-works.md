@@ -42,8 +42,8 @@ A worker is compared with the branch of its parent, from the point where they sp
 ## The window
 
 - The window is a browser page without access to Node or files, in Chromium's sandbox. It can only show Orcha's own address.
-- Links open in your normal browser, and only `https:` addresses and T3 Code's approval page on this computer. Everything else is blocked, whatever an agent writes.
-- The page may copy text when you click a copy button. It gets no other permission, such as reading the clipboard, notifications, camera or location.
+- Links open in your normal browser, and only `https:` addresses. Everything else is blocked, whatever an agent writes.
+- The page gets no permissions, such as the clipboard, notifications, camera or location.
 - Orcha prefers port 41739 and takes any free one if that is in use. View settings, such as folded teams, are kept per port.
 - The installed program cannot be started as plain Node, takes no debugging options for Node, and only runs its own packed code.
 - Uninstalling deletes `%LOCALAPPDATA%\Orcha`. Installing a newer version over an older one keeps it.
@@ -52,7 +52,7 @@ A worker is compared with the branch of its parent, from the point where they sp
 
 - The server listens on `127.0.0.1` and checks the `Host` and `Origin` headers, so other computers and other websites cannot use it.
 - Every API request needs a secret made for that run. It is in the part of the address that browsers never send, and then in a request header. The app's own files are the only thing served without it. They contain nothing private. The window keeps the secret in its session storage, which Chromium may write into the Orcha folder. It stops working when Orcha closes.
-- Sign-in uses OAuth with PKCE, on T3 Code's own page. The token stays in the server, in `sign-in.json` in `%LOCALAPPDATA%\Orcha`, which other people on the computer cannot read. It is not encrypted.
-- Orcha uses the narrower of what you chose in Orcha and what you approved in T3 Code. For read-only, the code itself is limited to reading.
+- Connecting uses OAuth with PKCE. Orcha runs `t3 auth pairing create` for a code that works once, for a minute, and sends it to the same address as T3 Code's approval page. This only happens after a press on Connect. The code is never shown, saved or logged. The token stays in the server, in `sign-in.json` in `%LOCALAPPDATA%\Orcha`, which other people on the computer cannot read. It is not encrypted.
+- Orcha always asks for T3 Code's Full access, because messaging most agents needs it. Its only calls that change anything are sending a message and answering a question.
 - git runs without a shell, with a time limit, with the repository's hooks and filter programs turned off, and only with commands that read.
 - Programs that already run under your own user account can read the token file and the address. Orcha cannot protect against those.

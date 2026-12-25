@@ -36,7 +36,7 @@
 .bubble { padding: 8px 12px; border-radius: 12px; background: var(--raised); overflow-wrap: anywhere; }
 .bubble p { white-space: pre-wrap; }
 .bubble > * + * { margin-top: 8px; }
-.message p code, .command { font: 12.5px/20px ui-monospace, "Cascadia Code", Consolas, monospace; font-variant-ligatures: none; }
+.message p code { font: 12.5px/20px ui-monospace, "Cascadia Code", Consolas, monospace; font-variant-ligatures: none; }
 .message pre { margin: 0; padding: 8px 12px; overflow-x: auto; border-radius: 4px; background: var(--bg); font: 12px/20px ui-monospace, "Cascadia Code", Consolas, monospace; font-variant-ligatures: none; tab-size: 2; overflow-wrap: normal; }
 .message pre + p, .message p + pre { margin-top: 8px; }
 .message code { font-family: inherit; }

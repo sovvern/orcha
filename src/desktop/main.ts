@@ -1,10 +1,9 @@
 import { join } from "node:path";
 import { app, BrowserWindow, dialog, Menu, nativeTheme, screen, session, shell } from "electron";
-import { findT3 } from "../connector/t3/runtime";
 import { orchaFolder } from "../connector/t3/tokenStore";
 import type { RunningServer } from "../server";
 import { portTaken, startOrcha } from "../server/start";
-import { browserLink, isOrcha, mayAsk, PAGE_LIMITS } from "./links";
+import { browserLink, isOrcha, PAGE_LIMITS } from "./links";
 import { readPlace, savePlace, SMALLEST } from "./place";
 
 /** The browser keeps small settings per address, so use the same port each time when it is free. */
@@ -51,8 +50,8 @@ async function open(): Promise<void> {
   const { origin } = new URL(url);
 
   const rules = session.defaultSession;
-  rules.setPermissionRequestHandler((_contents, permission, answer, details) => answer(mayAsk(permission, details.requestingUrl, origin)));
-  rules.setPermissionCheckHandler((_contents, permission, from) => mayAsk(permission, from, origin));
+  rules.setPermissionRequestHandler((_contents, _permission, answer) => answer(false));
+  rules.setPermissionCheckHandler(() => false);
   rules.on("will-download", (event) => event.preventDefault());
 
   const file = join(app.getPath("userData"), "window.json");
@@ -78,7 +77,8 @@ async function open(): Promise<void> {
   webContents.on("will-frame-navigate", stay);
   webContents.on("will-attach-webview", (event) => event.preventDefault());
   webContents.setWindowOpenHandler(({ url: address }) => {
-    void openInBrowser(address);
+    const link = browserLink(address);
+    if (link !== null) void shell.openExternal(link).catch(() => {});
     return { action: "deny" };
   });
   webContents.on("render-process-gone", (_event, { reason }) => {
@@ -96,9 +96,4 @@ async function open(): Promise<void> {
     if (isMainFrame && code !== -3) fail();
   });
   await opened.loadURL(url).catch(() => {});
-}
-
-async function openInBrowser(address: string): Promise<void> {
-  const link = browserLink(address, await findT3().catch(() => null));
-  if (link !== null) await shell.openExternal(link).catch(() => {});
 }

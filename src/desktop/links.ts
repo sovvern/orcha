@@ -8,10 +8,6 @@ export function isOrcha(address: string, origin: string): boolean {
   return url?.protocol === "http:" && url.origin === origin;
 }
 
-/** Copying the sign-in command is the one thing the page may ask for. */
-export const mayAsk = (permission: string, from: string, origin: string): boolean =>
-  permission === "clipboard-sanitized-write" && isOrcha(from, origin);
-
 /** What the page can reach: nothing beyond an ordinary web page. */
 export const PAGE_LIMITS = {
   sandbox: true,
@@ -24,11 +20,9 @@ export const PAGE_LIMITS = {
 
 /**
  * The address to hand to the browser, or null. Agents can put any text in a link, so only web pages
- * and T3's own approval page may pass, never `file:`, `javascript:` or a program's own link type.
+ * may pass, never `file:`, `javascript:` or a program's own link type.
  */
-export function browserLink(address: string, t3Origin: string | null): string | null {
+export function browserLink(address: string): string | null {
   const url = parse(address);
-  if (!url || url.username || url.password) return null;
-  const approval = t3Origin !== null && url.origin === t3Origin && url.pathname === "/oauth/mcp/authorize";
-  return url.protocol === "https:" || approval ? url.href : null;
+  return url?.protocol === "https:" && !url.username && !url.password ? url.href : null;
 }

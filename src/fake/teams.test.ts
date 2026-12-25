@@ -26,6 +26,6 @@ describe("demo teams", () => {
 
   it("marks the total as partial when an agent has no usage", () => {
     const agents = agentsFor("team");
-    expect(snapshotOf(agents, "messaging").usage).toMatchObject({ partial: true, today: addTokens(agents) });
+    expect(snapshotOf(agents).usage).toMatchObject({ partial: true, today: addTokens(agents) });
   });
 });
