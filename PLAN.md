@@ -63,9 +63,9 @@ Not tested yet: answering an agent's question or approval, messaging an agent mi
 
 ## Design
 
-Follow the approved mockup and the current app shell. They override any skill.
+Follow the layout of the approved mockup and the current app shell. They override any skill.
 
-- Dark navy, dotted background, thin curved lines, quiet cards. Colour is for status and selection.
+- Neutral black (`#0a0a0a`), dotted background, thin curved lines, quiet cards. Selection is white. Colour is only for status and code changes. The person asked for this look, "black and clean like t3 and other famous software", and it replaces the navy of the first mockup.
 - No decorative gradients, glows, badges or filler text. Sentence case.
 - Every status has a text label. Everything works with a keyboard.
 - Check these states: first run, empty, connecting, disconnected, read-only, failed, long names, 36 agents, narrow window.
