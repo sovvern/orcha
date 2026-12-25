@@ -1,5 +1,4 @@
 /* Detail panel */
-.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .link { color: var(--accent); min-height: 24px; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; }
 .button[aria-disabled="true"] { opacity: 0.6; cursor: progress; }
 /* Headings that receive focus so reading continues there. They are not controls. */

@@ -61,7 +61,7 @@ function Code({ signIn, onNext }: { signIn: SignIn; onNext: () => void }) {
       <code ref={command} className="command" translate="no">{signIn.codeCommand}</code>
       <div className="setup-actions">
         <button type="button" className={copy === "no" ? "button primary" : "button"} onClick={() => void onCopy()}>{copy === "copied" ? "Copied" : "Copy command"}</button>
-        <span className="sr" role="status">{copy === "copied" ? "Copied" : ""}</span>
+        <span className="sr-only" role="status">{copy === "copied" ? "Copied" : ""}</span>
       </div>
       {copy === "refused" ? <p role="alert">Your browser didn’t allow copying. The command is selected, so press Ctrl+C, or Cmd+C on a Mac.</p> : null}
       <p>Then open a terminal, paste the command and press Enter.</p>
@@ -126,7 +126,7 @@ function Steps({ signIn, step, onStep, onChange, onRestart, onCancel, busy, fail
           <li key={n} data-state={n < current ? "done" : n === current ? "current" : "later"} aria-current={n === current ? "step" : undefined}>
             <div className="step-title">
               <h3 ref={n === current ? heading : undefined} tabIndex={-1}><span className="num">{n}.</span> {TITLES[n]}</h3>
-              {n < current ? <button type="button" className="link" onClick={() => onStep(n)}>Go back<span className="sr"> to {TITLES[n]}</span></button> : null}
+              {n < current ? <button type="button" className="link" onClick={() => onStep(n)}>Go back<span className="sr-only"> to {TITLES[n]}</span></button> : null}
             </div>
             {n !== current ? null : (
               <div className="step-body">

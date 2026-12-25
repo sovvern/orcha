@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { agentsFor } from "../fake/teams";
 import type { Agent, AgentStatus } from "../shared/contract";
-import { above, choose, everyoneIn, foldable, foldedIn, nextWith, readChoices, saveChoices, shownAs, summarise, treeOf, withStatus } from "./folding";
+import { above, choose, everyoneIn, foldable, foldedIn, isHead, nextWith, readChoices, saveChoices, shownAs, steady, summarise, treeOf, withStatus } from "./folding";
 
 const base = agentsFor("team")[0]!;
 const make = (id: string, parentId: string | null, status: AgentStatus = "done", role: Agent["role"] = "worker"): Agent => ({ ...base, id, role, parentId, status });
@@ -27,6 +27,28 @@ describe("tree", () => {
     expect([...tree.keys()]).toEqual(["b", "c", "d"]);
     expect(above(tree, "d")).toEqual(["c", "b"]);
     expect(everyoneIn(tree, "b")).toHaveLength(2);
+  });
+});
+
+describe("several projects", () => {
+  const tree = treeOf(agentsFor("projects"));
+  it("shows teams first, then agents on their own, by project", () => {
+    const roots = [...tree.values()].filter((m) => m.parentId === null);
+    const alone = roots.findIndex((m) => m.team.length === 0);
+    expect(roots.slice(0, alone).map((m) => m.agent.id)).toEqual(["p-export", "lead", "p-docs"]);
+    expect(roots.slice(alone).every((m) => m.team.length === 0 && !isHead(m))).toBe(true);
+    const projects = roots.slice(alone).map((m) => m.agent.project);
+    expect(projects.filter((p, i) => p !== projects[i - 1])).toHaveLength(new Set(projects).size);
+  });
+  it("folds small teams beside others, but not a lead with managers or the only team", () => {
+    expect(foldable(tree)).toEqual(["p-export", "payments", "storefront", "p-docs"]);
+    expect(foldable(treeOf([make("a", null, "done", "lead"), make("b", "a")]))).toEqual([]);
+  });
+  it("keeps agents where they were when the list comes in another order", () => {
+    const seen = new Map<string, number>();
+    const [a, b, c] = [make("a", null), make("b", null), make("c", null)];
+    steady([a, b], seen);
+    expect(steady([c, b, a], seen).map((x) => x.id)).toEqual(["a", "b", "c"]);
   });
 });
 

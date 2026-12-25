@@ -115,7 +115,7 @@ export function QuestionForm({ question, agentId, title, more, headingRef, onSen
           />
         );
       })}
-      <p className="sr" role="alert">{announced}</p>
+      <p className="sr-only" role="alert">{announced}</p>
       {failed ? <p className="problem" role="alert">{failed}</p> : null}
       <div className="question-foot">
         <span className="quiet">{more > 0 ? `${more} more ${more === 1 ? "question" : "questions"} after this` : ""}</span>

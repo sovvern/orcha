@@ -71,7 +71,7 @@ export function reveal(card: Placed, view: View, size: Size): View {
 /** Always 100%. Centred when everything fits, otherwise starting at the lead, or at `wanted`. */
 export function openingView(cards: readonly Placed[], size: Size, wanted: string | null): View {
   const [left, top, right, bottom] = around(cards);
-  const card = cards.find((c) => c.agent.id === wanted) ?? cards.find((c) => c.agent.role === "lead") ?? cards[0]!;
+  const card = cards.find((c) => c.agent.id === wanted) ?? cards.find((c) => c.head) ?? cards[0]!;
   const fits = (length: number, space: number) => length + SIDE * 2 <= space;
   const wide = !fits(right - left, size.width);
   const tall = !fits(bottom - top, size.height);

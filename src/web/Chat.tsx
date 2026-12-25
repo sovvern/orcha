@@ -109,7 +109,7 @@ function Thread({ items, ready, questionId, children }: { items: readonly Item[]
         </div>
       </div>
       {unread ? <button type="button" className="button to-end" onClick={() => { toEnd(); scroller.current!.focus({ preventScroll: true }); }}>New messages</button> : null}
-      <p className="sr" aria-live="polite">{spoken}</p>
+      <p className="sr-only" aria-live="polite">{spoken}</p>
     </div>
   );
 }

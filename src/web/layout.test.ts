@@ -16,7 +16,7 @@ const place = (agents: readonly Agent[], ...folded: string[]) => layout(treeOf(a
 const idsOf = (placed: readonly Placed[]) => placed.map((p) => p.agent.id);
 
 describe("layout", () => {
-  it.each(["team", "large", "huge"] as const)("places every agent once without overlaps: %s", (scenario) => {
+  it.each(["team", "large", "huge", "projects"] as const)("places every agent once without overlaps: %s", (scenario) => {
     const agents = agentsFor(scenario);
     const placed = place(agents);
     expect(idsOf(placed).sort()).toEqual(agents.map((a) => a.id).sort());

@@ -1,5 +1,5 @@
 import type { Agent } from "../shared/contract";
-import { everyoneIn, summarise, type Summary, type Tree } from "./folding";
+import { everyoneIn, isHead, summarise, type Summary, type Tree } from "./folding";
 
 /** Card sizes, matched by map.css. `anchor` is where lines meet the card, from its top. */
 const SIZE = {
@@ -15,18 +15,20 @@ const TEAM_GAP = 56;
 const SUMMARY_LINE = 18;
 const SUMMARY_SPACE = 12;
 
-export const anchorOf = (agent: Pick<Agent, "role">) => (agent.role === "lead" ? SIZE.lead : SIZE.other).anchor;
+export const anchorOf = (head: boolean) => (head ? SIZE.lead : SIZE.other).anchor;
 
-function heightOf(agent: Agent, hidden: Summary | null): number {
-  const { height } = agent.role === "lead" ? SIZE.lead : SIZE.other;
+function heightOf(head: boolean, hidden: Summary | null): number {
+  const { height } = head ? SIZE.lead : SIZE.other;
   if (!hidden) return height;
   const lines = (hidden.urgent.length > 0 ? 1 : 0) + (hidden.rest ? 1 : 0);
   // An open lead card already has a line there.
-  return agent.role === "lead" ? height + (lines - 1) * (SUMMARY_LINE + 4) : height + SUMMARY_SPACE + lines * SUMMARY_LINE;
+  return head ? height + (lines - 1) * (SUMMARY_LINE + 4) : height + SUMMARY_SPACE + lines * SUMMARY_LINE;
 }
 
 export interface Placed {
   readonly agent: Agent;
+  /** Leads a team, and has the larger card. */
+  readonly head: boolean;
   readonly depth: number;
   readonly x: number;
   readonly y: number;
@@ -49,12 +51,14 @@ export function layout(tree: Tree, folded: ReadonlySet<string>): readonly Placed
 
   /** Places a team with its top edge at `top` and returns its bottom edge. */
   function place(id: string, x: number, top: number): number {
-    const { agent, depth, team: all } = tree.get(id)!;
+    const member = tree.get(id)!;
+    const { agent, depth, team: all } = member;
+    const head = isHead(member);
     const isFolded = folded.has(id) && all.length > 0;
     const hidden = isFolded ? summarise(everyoneIn(tree, id)) : null;
-    const { width } = agent.role === "lead" ? SIZE.lead : SIZE.other;
-    const height = heightOf(agent, hidden);
-    const card = { agent, depth, x, y: top, width, height, hidden };
+    const { width } = head ? SIZE.lead : SIZE.other;
+    const height = heightOf(head, hidden);
+    const card = { agent, head, depth, x, y: top, width, height, hidden };
     placed.set(id, card);
     if (isFolded || all.length === 0) return top + height;
 
@@ -62,8 +66,8 @@ export function layout(tree: Tree, folded: ReadonlySet<string>): readonly Placed
     for (const child of all) next = place(child, x + width + COLUMN_GAP, next) + ROW_GAP;
     let bottom = next - ROW_GAP;
 
-    const lineAt = (child: string) => placed.get(child)!.y + anchorOf(tree.get(child)!.agent);
-    let y = (lineAt(all[0]!) + lineAt(all.at(-1)!)) / 2 - anchorOf(agent);
+    const lineAt = (child: string) => placed.get(child)!.y + anchorOf(placed.get(child)!.head);
+    let y = (lineAt(all[0]!) + lineAt(all.at(-1)!)) / 2 - anchorOf(head);
     if (y < top) {
       const by = top - y;
       for (const child of all) shift(child, by);
@@ -75,6 +79,12 @@ export function layout(tree: Tree, folded: ReadonlySet<string>): readonly Placed
   }
 
   let top = 0;
-  for (const [id, { parentId }] of tree) if (parentId === null) top = place(id, 0, top) + TEAM_GAP;
+  const roots = [...tree.values()].filter((m) => m.parentId === null);
+  roots.forEach(({ agent, team }, i) => {
+    const next = roots[i + 1];
+    // Agents on their own in one project read as a list.
+    const list = team.length === 0 && next?.team.length === 0 && next.agent.project === agent.project;
+    top = place(agent.id, 0, top) + (list ? ROW_GAP : TEAM_GAP);
+  });
   return [...placed.values()];
 }

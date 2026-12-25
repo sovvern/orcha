@@ -81,7 +81,7 @@ export function AccessMenu({ snapshot, client }: { snapshot: Snapshot; client: O
   return (
     <div className="access">
       <button ref={button} type="button" className="access-button quiet" popoverTarget="access-menu" aria-expanded={open}>
-        <span className="sr">Orcha’s access: </span>{ACCESS_LABEL[access]}
+        <span className="sr-only">Orcha’s access: </span>{ACCESS_LABEL[access]}
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 6.5 3 3 3-3" /></svg>
       </button>
       <div

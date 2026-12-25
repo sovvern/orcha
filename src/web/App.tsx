@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AgentStatus, ConnectionState, OrchaClient } from "../shared/contract";
 import { SCENARIOS, type Scenario } from "../fake/teams";
 import { AgentMap, type MapHandle } from "./AgentMap";
 import { AgentPanel, type Tab } from "./AgentPanel";
 import { AccessMenu } from "./AccessMenu";
 import { FirstRun } from "./FirstRun";
-import { nextWith, treeOf, withStatus } from "./folding";
+import { nextWith, steady, treeOf, withStatus } from "./folding";
 import { STATUS_LABEL } from "./format";
 import { TopBar } from "./TopBar";
 
@@ -34,16 +34,20 @@ export function App({ createClient }: { createClient: (demo: Scenario | null) =>
   const [client, setClient] = useState<OrchaClient | null>(null);
   const [connection, setConnection] = useState<ConnectionState>({ kind: "connecting" });
 
+  const seen = useRef(new Map<string, number>());
+
   useEffect(() => {
     const next = createClient(demo);
+    seen.current.clear();
     setClient(next);
     setConnection({ kind: "connecting" });
     return next.subscribe(setConnection);
   }, [createClient, demo]);
 
   const snapshot = connection.kind === "connected" ? connection.snapshot : connection.kind === "disconnected" ? connection.last : null;
+  const agents = useMemo(() => steady(snapshot?.agents ?? [], seen.current), [snapshot]);
   const wantedAgent = params.get("agent");
-  const selected = snapshot?.agents.find((a) => a.id === wantedAgent) ?? null;
+  const selected = agents.find((a) => a.id === wantedAgent) ?? null;
   const map = useRef<MapHandle>(null);
   /** Where the map should go. A new object each time, so going to the same agent again works. */
   const [target, setTarget] = useState(wantedAgent === null ? null : { id: wantedAgent });
@@ -61,7 +65,7 @@ export function App({ createClient }: { createClient: (demo: Scenario | null) =>
 
   const visited = useRef<string | null>(null);
   function goToNext(status: AgentStatus) {
-    const tree = treeOf(snapshot?.agents ?? []);
+    const tree = treeOf(agents);
     const id = nextWith(tree, status, selected?.id ?? visited.current);
     if (id === null) return;
     visited.current = id;
@@ -101,7 +105,7 @@ export function App({ createClient }: { createClient: (demo: Scenario | null) =>
           {connection.kind === "signed-out" && client ? (
             <FirstRun signIn={connection.signIn} client={client} />
           ) : snapshot && snapshot.agents.length > 0 ? (
-            <AgentMap key={demo ?? "live"} ref={map} name={demo ? `demo.${demo}` : "live"} agents={snapshot.agents} selected={selected?.id ?? null} target={target} onSelect={select} />
+            <AgentMap key={demo ?? "live"} ref={map} name={demo ? `demo.${demo}` : "live"} agents={agents} selected={selected?.id ?? null} target={target} onSelect={select} />
           ) : (
             <div className="blank" role="status">
               {snapshot ? (

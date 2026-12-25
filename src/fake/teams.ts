@@ -6,6 +6,7 @@ export const SCENARIOS = {
   large: "36 agents",
   moving: "36 agents, changing",
   huge: "120 agents",
+  projects: "Several projects",
   waiting: "Waiting for you",
   "read-only": "Read-only",
   empty: "No agents",
@@ -16,6 +17,7 @@ export const SCENARIOS = {
   "never-connected": "Disconnected from the start",
   errors: "Requests fail",
   "no-usage": "No usage data",
+  "no-limits": "No usage limits",
 } as const;
 export type Scenario = keyof typeof SCENARIOS;
 
@@ -114,6 +116,30 @@ function huge(): readonly Agent[] {
   return agents;
 }
 
+/** What a busy T3 Code looks like: teams in three projects, and many agents without a team. */
+function projects(): readonly Agent[] {
+  const other = (id: string, project: string, title: string, status: AgentStatus, input: Partial<Agent> = {}) =>
+    agent({ id, project, title, status, role: "lead", changes: "shared", tokens: null, branch: "main", ...input });
+  const worker = (id: string, project: string, parentId: string, title: string, status: AgentStatus, input: Partial<Agent> = {}) =>
+    agent({ id, project, parentId, title, status, role: "worker", tokens: used(7_000 + title.length * 610, 90_000), ...input });
+  return [
+    other("p-notes", "field-notes", "Fix the search box on small screens", "done"),
+    ...SMALL,
+    other("p-docs", "company-handbook-and-onboarding-documents", "Rewrite the onboarding pages", "working", { changes: "own", tokens: used(38_400, 410_000) }),
+    worker("p-docs1", "company-handbook-and-onboarding-documents", "p-docs", "First week checklist", "done"),
+    worker("p-docs2", "company-handbook-and-onboarding-documents", "p-docs", "Laptop setup", "needs-you", { waitingFor: "approval" }),
+    worker("p-docs3", "company-handbook-and-onboarding-documents", "p-docs", "Holiday policy", "working"),
+    other("p-export", "field-notes", "Export notes as PDF", "working"),
+    worker("p-export1", "field-notes", "p-export", "Page layout", "failed"),
+    worker("p-export2", "field-notes", "p-export", "Compare PDF libraries", "done", { canMessage: false, branch: null, tokens: null }),
+    other("p-crash", "field-notes", "Why does sync crash after sleep?", "needs-you"),
+    other("p-price", "shop-app", "Check the price rounding bug", "done"),
+    other("p-deps", "shop-app", "Update dependencies", "failed"),
+    other("p-log", "field-notes", "Change log for 2.4", "idle"),
+    other("p-logo", "company-handbook-and-onboarding-documents", "Replace the old logo", "done"),
+  ];
+}
+
 export function addTokens(agents: readonly Agent[]): TokenUsage {
   return agents.reduce(
     (sum, a) => used(sum.fresh + (a.tokens?.fresh ?? 0), sum.cacheRead + (a.tokens?.cacheRead ?? 0)),
@@ -121,7 +147,7 @@ export function addTokens(agents: readonly Agent[]): TokenUsage {
   );
 }
 
-export function snapshotOf(agents: readonly Agent[], access: Snapshot["access"]): Snapshot {
+export function snapshotOf(agents: readonly Agent[], access: Snapshot["access"], hasLimits = true): Snapshot {
   const counted = agents.some((a) => a.tokens !== null);
   return {
     capturedAt: new Date().toISOString(),
@@ -131,7 +157,7 @@ export function snapshotOf(agents: readonly Agent[], access: Snapshot["access"])
       today: counted ? addTokens(agents) : null,
       partial: counted && agents.some((a) => a.tokens === null),
       // The 120 agents also have the most limits, with one nearly used up.
-      limits: !counted ? [] : [
+      limits: !counted || !hasLimits ? [] : [
         ...(agents.length > 100 ? [{ label: "Weekly limit, Opus", remainingPercent: 5, resetsAt: null }] : []),
         { label: "5-hour limit", remainingPercent: 64, resetsAt: new Date(Date.now() + 97 * 60_000).toISOString() },
         { label: "Weekly limit", remainingPercent: 81, resetsAt: new Date(Date.now() + 4 * 86_400_000).toISOString() },
@@ -143,6 +169,7 @@ export function snapshotOf(agents: readonly Agent[], access: Snapshot["access"])
 export function agentsFor(scenario: Scenario): readonly Agent[] {
   if (scenario === "large" || scenario === "moving") return large();
   if (scenario === "huge") return huge();
+  if (scenario === "projects") return projects();
   if (scenario === "empty") return [];
   if (scenario === "waiting") return waiting();
   if (scenario === "no-usage") return SMALL.map((a) => ({ ...a, tokens: null }));

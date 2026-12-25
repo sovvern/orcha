@@ -31,11 +31,24 @@ export function treeOf(agents: readonly Agent[]): Tree {
     }
   }
 
-  for (const root of reported.get(null) ?? []) add(root, null, 0);
+  // Teams first, then agents on their own, each kept together by project.
+  const roots = reported.get(null) ?? [];
+  const projects = [...new Set(roots.map((r) => r.project))];
+  const rank = (r: Agent) => (reported.has(r.id) ? 0 : projects.length) + projects.indexOf(r.project);
+  for (const root of roots.toSorted((a, b) => rank(a) - rank(b))) add(root, null, 0);
   // Agents that name each other as parent have no root. Show them rather than losing them.
   for (const agent of agents) if (!tree.has(agent.id)) add(agent, null, 0);
   return tree;
 }
+
+/** Agents in the order they were first seen. T3 may list them by latest activity, and cards must not swap places for that. */
+export function steady(agents: readonly Agent[], seen: Map<string, number>): readonly Agent[] {
+  for (const { id } of agents) if (!seen.has(id)) seen.set(id, seen.size);
+  return agents.toSorted((a, b) => seen.get(a.id)! - seen.get(b.id)!);
+}
+
+/** The first agent of a team. Someone working alone has no team to lead. */
+export const isHead = ({ agent, team }: Member) => agent.role === "lead" && team.length > 0;
 
 /** Everyone below an agent, all levels down. */
 export function everyoneIn(tree: Tree, id: string): readonly Agent[] {
@@ -75,15 +88,19 @@ export type Choices = ReadonlyMap<string, boolean>;
 export const LARGE = 12;
 const REMEMBERED = 500;
 
-/** A choice always wins. Without one, large maps fold everyone's team except a lead's. */
-export function foldedIn(tree: Tree, choices: Choices, large: boolean): ReadonlySet<string> {
-  const folded = [...tree.values()].filter(({ agent, team }) => team.length > 0 && (choices.get(agent.id) ?? (large && agent.role !== "lead")));
-  return new Set(folded.map((m) => m.agent.id));
+/** Teams "Fold all" folds. A lead stays open to show its managers, or when nothing else is on the map. */
+export function foldable(tree: Tree): readonly string[] {
+  const teams = [...tree.values()].filter((m) => m.team.length > 0);
+  const alone = teams.filter((m) => m.parentId === null).length === 1;
+  return teams.filter((m) => !isHead(m) || (!alone && !m.team.some((id) => tree.get(id)!.team.length > 0))).map((m) => m.agent.id);
 }
 
-/** Teams "Fold all" folds. A lead stays open so its managers can be seen. */
-export const foldable = (tree: Tree): readonly string[] =>
-  [...tree.values()].filter((m) => m.team.length > 0 && m.agent.role !== "lead").map((m) => m.agent.id);
+/** A choice always wins. Without one, large maps open as "Fold all" leaves them. */
+export function foldedIn(tree: Tree, choices: Choices, large: boolean): ReadonlySet<string> {
+  const start = new Set(large ? foldable(tree) : []);
+  const folded = [...tree.values()].filter(({ agent, team }) => team.length > 0 && (choices.get(agent.id) ?? start.has(agent.id)));
+  return new Set(folded.map((m) => m.agent.id));
+}
 
 export function choose(choices: Choices, ids: readonly string[], fold: boolean): Choices {
   const next = new Map(choices);

@@ -27,6 +27,9 @@ function move(agents: readonly Agent[], tick: number): readonly Agent[] {
   return tick % 6 === 3 ? [...next, { ...next.find((a) => a.id === "m1w0")!, id: "extra", title: "Search: ranking fixes", status: "working", waitingFor: null }] : next;
 }
 
+/** T3 may list the latest activity first. */
+const byActivity = (agents: readonly Agent[]) => agents.toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+
 /** Extra details on a few agents: several pull requests, unsafe text, and a question from an agent that cannot be messaged. */
 function detail(agent: Agent, scenario: Scenario): Agent {
   if (agent.id === "storefront") {
@@ -74,7 +77,7 @@ export function createFakeClient(demo: Scenario | null): OrchaClient {
     if (signedOut) return { kind: "signed-out", signIn };
     if (scenario === "loading") return { kind: "connecting" };
     if (scenario === "never-connected") return { kind: "disconnected", reason: "T3 Code isn't running.", last: null };
-    const snapshot = snapshotOf(agents, access);
+    const snapshot = snapshotOf(scenario === "projects" ? byActivity(agents) : agents, access, scenario !== "projects" && scenario !== "no-limits");
     return scenario === "disconnected"
       ? { kind: "disconnected", reason: "T3 Code isn't running.", last: snapshot }
       : { kind: "connected", snapshot };

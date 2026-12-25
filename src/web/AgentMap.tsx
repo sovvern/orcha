@@ -2,12 +2,15 @@ import { Background, BackgroundVariant, Controls, type CoordinateExtent, type Ed
 import { createContext, type FocusEvent, type KeyboardEvent, memo, type Ref, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Agent } from "../shared/contract";
 import { above, type Choices, choose, everyoneIn, foldable, foldedIn, LARGE, readChoices, saveChoices, shownAs, type Summary, type Tree, treeOf } from "./folding";
-import { ROLE_LABEL, STATUS_LABEL, tokens } from "./format";
+import { roleLabel, STATUS_LABEL, tokens } from "./format";
 import { anchorOf, layout, type Placed } from "./layout";
 import { anyOnScreen, type Area, holdStill, limit, nearest, onScreenPart, openingView, reveal, scrollArea, type Size, stillCard, type View } from "./view";
 
 /** Only what the card shows, so an update that changes nothing on a card does not draw it again. */
-type Card = Pick<Agent, "title" | "role" | "status"> & {
+type Card = Pick<Agent, "title" | "status"> & {
+  /** Role, and the project where it helps to tell teams apart. */
+  label: string;
+  head: boolean;
   tokens: string;
   /** Everyone below this agent. */
   agents: number;
@@ -33,21 +36,21 @@ const AgentCard = memo(function AgentCard({ id, data }: NodeProps<CardNode>) {
     </>
   ) : null;
   const people = `${data.agents} ${data.agents === 1 ? "agent" : "agents"}`;
-  const top = anchorOf(data);
+  const top = anchorOf(data.head);
   return (
     <div className="agent" data-status={data.status} data-holds={data.holds}>
       <Handle type="target" position={Position.Left} style={{ top }} isConnectable={false} />
       <div className="agent-role">
         <span className="dot" aria-hidden="true" />
-        {ROLE_LABEL[data.role]}
+        <span title={data.label}>{data.label}</span>
       </div>
-      <button type="button" className="card nopan" data-role={data.role} aria-pressed={data.selected} onClick={() => select(id)}>
+      <button type="button" className="card nopan" data-head={data.head} aria-pressed={data.selected} onClick={() => select(id)}>
         <span className="card-title" title={data.title}>{data.title}</span>
         <span className="card-meta">
           <span className="status">{STATUS_LABEL[data.status]}</span>
           <span className="num">{data.tokens}</span>
         </span>
-        {data.role === "lead" ? (
+        {data.head ? (
           <span className="card-team">
             <span className="card-count">Agents<b className="num">{data.agents}</b></span>
             {summary ?? <span className="card-count">Working<b className="num">{data.working}</b></span>}
@@ -239,22 +242,24 @@ function MapView({ name, agents, selected, target, onSelect, ref }: Props) {
   const drawn = useRef(new Map<string, { says: string; node: CardNode }>());
   const nodes = useMemo(() => {
     const next = new Map<string, { says: string; node: CardNode }>();
-    for (const { agent, x, y, width, height, hidden } of placed) {
+    const manyProjects = new Set(placed.map((p) => p.agent.project)).size > 1;
+    for (const { agent, head, depth, x, y, width, height, hidden } of placed) {
       const team = everyoneIn(tree, agent.id);
       const data: Card = {
         title: agent.title,
-        role: agent.role,
+        label: roleLabel(agent.role, team.length > 0) + (manyProjects && depth === 0 ? `, ${agent.project}` : ""),
+        head,
         status: agent.status,
         tokens: agent.tokens ? tokens(agent.tokens.fresh) : "No token data",
         agents: team.length,
-        working: agent.role === "lead" ? team.filter((a) => a.status === "working").length : 0,
+        working: head ? team.filter((a) => a.status === "working").length : 0,
         hidden,
         selected: agent.id === selected,
         holds: agent.id === holder && agent.id !== selected,
       };
       const says = JSON.stringify([x, y, height, data]);
       const before = drawn.current.get(agent.id);
-      const middle = anchorOf(agent);
+      const middle = anchorOf(head);
       next.set(agent.id, before?.says === says ? before : {
         says,
         node: {
