@@ -49,7 +49,7 @@ export function AgentPanel(props: { agent: Agent; snapshot: Snapshot; client: Or
     <aside ref={panel} className="panel" aria-labelledby="panel-title" data-status={agent.status}>
       <header className="panel-head">
         <div className="panel-title">
-          <h2 id="panel-title" ref={heading} tabIndex={-1}>{agent.title}</h2>
+          <h2 id="panel-title" ref={heading} tabIndex={-1} title={agent.title}>{agent.title}</h2>
           <button type="button" className="icon-button" aria-label="Close panel" onClick={onClose}>
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8" /></svg>
           </button>

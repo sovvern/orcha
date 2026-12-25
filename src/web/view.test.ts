@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { agentsFor } from "../fake/teams";
 import { foldedIn, treeOf } from "./folding";
 import { layout, type Placed } from "./layout";
-import { holdStill, limit, onScreenPart, openingView, reveal, scrollArea, stillCard, type View, visible } from "./view";
+import { fitView, holdStill, limit, onScreenPart, openingView, reveal, scrollArea, stillCard, type View, visible, zoomTo } from "./view";
 
 const tree = treeOf(agentsFor("large"));
 const open = layout(tree, new Set());
@@ -22,7 +22,7 @@ describe("opening", () => {
     expect(view.zoom).toBe(1);
     const lead = onScreen(find(open, "lead"), view);
     expect(lead.x).toBe(62);
-    expect(onScreen(find(open, "lead"), openingView(open, { width: 700, height: 700 }, null)).x).toBe(56);
+    expect(onScreen(find(open, "lead"), openingView(open, { width: 700, height: 700 }, null)).x).toBe(32);
     expect(lead.y + 84).toBeCloseTo(350, 0);
   });
   it("shows the agent in the address", () => {
@@ -31,6 +31,25 @@ describe("opening", () => {
     expect(x + 236).toBeLessThanOrEqual(976);
     expect(y).toBeGreaterThanOrEqual(24);
     expect(y + 84).toBeLessThanOrEqual(676);
+  });
+});
+
+describe("fit and zoom", () => {
+  it("shows a whole team, never larger than full size", () => {
+    expect(fitView(small, size)).toEqual(openingView(small, size, null));
+    const view = fitView(closed, { width: 600, height: 500 });
+    const [left, top, right, bottom] = visible(view, { width: 600, height: 500 });
+    for (const c of closed) expect(c.x >= left && c.y >= top && c.x + c.width <= right && c.y + c.height <= bottom).toBe(true);
+  });
+  it("stays readable and at the lead when the team is too large", () => {
+    const view = fitView(open, { width: 1000, height: 500 });
+    expect(view.zoom).toBe(0.4);
+    expect(onScreen(find(open, "lead"), view).y).toBeGreaterThan(0);
+  });
+  it("zooms around the middle", () => {
+    const view = { x: 40, y: -300, zoom: 0.5 };
+    const middle = (v: View) => [(500 - v.x) / v.zoom, (350 - v.y) / v.zoom];
+    expect(middle(zoomTo(view, size, 1))).toEqual(middle(view));
   });
 });
 
@@ -62,7 +81,7 @@ describe("scrolling", () => {
     const area = scrollArea(closed, view, size);
     const end = limit({ x: 0, y: -Infinity, zoom: 1 }, size, area);
     const bottom = Math.max(...closed.map((c) => c.y + c.height));
-    expect(end.y + bottom).toBe(size.height - 56);
+    expect(end.y + bottom).toBe(size.height - 32);
   });
   it("never moves a view that folding left past the end", () => {
     const view = { x: 20, y: -5_000, zoom: 1 };

@@ -49,10 +49,10 @@ body { user-select: none; }
 
 .app { height: 100%; display: flex; flex-direction: column; }
 main { flex: 1; display: flex; min-height: 0; }
-.map { flex: 1; min-width: 0; position: relative; }
+.map { flex: 1; min-width: 0; min-height: 0; position: relative; }
 
 /* Top bar */
-.top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 12px 24px; border-bottom: 1px solid var(--line); }
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; min-height: 66px; padding: 12px 24px; border-bottom: 1px solid var(--line); }
 .demo { display: flex; align-items: center; gap: 8px; color: var(--dim); font-size: 13px; }
 .demo select { background-color: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; }
 .stats { display: flex; flex-wrap: wrap; gap: 8px 28px; margin-left: auto; }
@@ -92,6 +92,7 @@ main { flex: 1; display: flex; min-height: 0; }
   .top .stats { order: 1; flex-basis: 100%; }
   .top > h1:not(:has(+ .demo)) { margin-right: auto; }
 }
-@media (max-width: 860px) {
+/* Under the map when the window is narrow. When it is also low, there is only room beside it. */
+@media (max-width: 860px) and (min-height: 760px) {
   main { flex-direction: column; }
 }

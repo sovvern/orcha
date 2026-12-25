@@ -3,7 +3,7 @@ import type { Agent, Message, OrchaClient } from "../shared/contract";
 import { isSending, sendDraft, setDraft, useDesk } from "./desk";
 import { fitHeight } from "./fitHeight";
 
-export function Composer({ agent, parent, client, messages, fieldRef }: { agent: Agent; parent: Agent | null; client: OrchaClient; messages: readonly Message[]; fieldRef: RefObject<HTMLTextAreaElement | null> }) {
+export function Composer({ agent, parent, client, messages, fieldRef, onFocus }: { agent: Agent; parent: Agent | null; client: OrchaClient; messages: readonly Message[]; fieldRef: RefObject<HTMLTextAreaElement | null>; onFocus: () => void }) {
   const desk = useDesk(agent.id);
   const sending = isSending(desk);
   useLayoutEffect(() => {
@@ -30,6 +30,7 @@ export function Composer({ agent, parent, client, messages, fieldRef }: { agent:
         aria-describedby="message-hint"
         value={desk.draft}
         onChange={(e) => setDraft(agent.id, e.target.value)}
+        onFocus={onFocus}
         onKeyDown={(e) => {
           if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) send(e);
         }}
@@ -37,8 +38,8 @@ export function Composer({ agent, parent, client, messages, fieldRef }: { agent:
       {desk.problem ? <p className="problem" role="alert">{desk.problem}</p> : null}
       <div className="composer-foot">
         <p className="quiet" id="message-hint">
-          Enter sends, Shift+Enter adds a line.
-          {agent.role === "worker" && parent ? ` This also wakes ${parent.title}, which uses extra tokens.` : ""}
+          <span className="keys">Enter sends, Shift+Enter adds a line. </span>
+          {agent.role === "worker" && parent ? `This also wakes ${parent.title}, which uses extra tokens.` : ""}
         </p>
         <button type="submit" className="button primary" disabled={!sending && desk.draft.trim() === ""} aria-disabled={sending}>{sending ? "Sending…" : "Send"}</button>
       </div>

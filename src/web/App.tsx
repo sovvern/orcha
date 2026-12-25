@@ -26,6 +26,11 @@ function useAddress() {
   return [params, change] as const;
 }
 
+/** When the panel that had the focus is gone, the notice that replaces it takes over. */
+const catchFocus = (button: HTMLButtonElement | null) => {
+  if (document.activeElement === document.body) button?.focus();
+};
+
 export function App({ createClient }: { createClient: (demo: Scenario | null) => OrchaClient }) {
   const [params, change] = useAddress();
   const wanted = params.get("demo");
@@ -92,6 +97,15 @@ export function App({ createClient }: { createClient: (demo: Scenario | null) =>
     return () => removeEventListener("keydown", onKey);
   }, [close, wantedAgent]);
 
+  // Connecting replaces the whole screen, so the keyboard starts again at the map.
+  const wasSignedOut = useRef(false);
+  useEffect(() => {
+    const connected = wasSignedOut.current && connection.kind === "connected";
+    wasSignedOut.current = connection.kind === "signed-out";
+    // The map needs a moment to measure itself before it is there.
+    if (connected) requestAnimationFrame(() => document.activeElement === document.body && map.current?.focus(null));
+  }, [connection.kind]);
+
   function showDemo(name: string) {
     change({ demo: name, agent: null });
     setTarget(null);
@@ -122,7 +136,7 @@ export function App({ createClient }: { createClient: (demo: Scenario | null) =>
             </div>
           )}
           {snapshot && wantedAgent !== null && !selected ? (
-            <p className="note" role="status">This agent is no longer in T3 Code.<button type="button" className="button" onClick={close}>Dismiss</button></p>
+            <p className="note" role="status">This agent is no longer in T3 Code.<button ref={catchFocus} type="button" className="button" onClick={close}>Dismiss</button></p>
           ) : null}
         </div>
         {selected && snapshot && client ? (

@@ -15,7 +15,10 @@ function Part({ part, pick, problem, id, onPick }: { part: QuestionPart; pick: P
   useLayoutEffect(() => {
     if (field.current) fitHeight(field.current);
     // After a click the next thing is to type. With the keyboard, focus stays so the arrow keys keep working.
-    if (pick.own && clicked.current) field.current?.focus();
+    if (pick.own && clicked.current) {
+      field.current?.focus();
+      field.current?.setSelectionRange(field.current.value.length, field.current.value.length);
+    }
     clicked.current = false;
   }, [pick]);
 
@@ -89,7 +92,7 @@ export function QuestionForm({ question, agentId, title, more, headingRef, onSen
       await onSend(result.answers);
       remember(key, "");
     } catch (cause) {
-      setFailed(`Your answer wasn't sent. ${reasonOf(cause)} Everything you chose is still here.`);
+      setFailed(`Your answer wasn’t sent. ${reasonOf(cause)} Everything you chose is still here.`);
     } finally {
       setSending(false);
     }

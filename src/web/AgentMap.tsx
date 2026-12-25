@@ -1,10 +1,10 @@
-import { Background, BackgroundVariant, Controls, type CoordinateExtent, type Edge, Handle, type Node, type NodeProps, Position, ReactFlow, ReactFlowProvider, useReactFlow, useViewport } from "@xyflow/react";
+import { Background, BackgroundVariant, type CoordinateExtent, type Edge, Handle, type Node, type NodeProps, Position, ReactFlow, ReactFlowProvider, useReactFlow, useViewport } from "@xyflow/react";
 import { createContext, type FocusEvent, type KeyboardEvent, memo, type Ref, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Agent } from "../shared/contract";
 import { above, type Choices, choose, everyoneIn, foldable, foldedIn, LARGE, readChoices, saveChoices, shownAs, type Summary, type Tree, treeOf } from "./folding";
 import { roleLabel, STATUS_LABEL, tokens } from "./format";
 import { anchorOf, layout, type Placed } from "./layout";
-import { anyOnScreen, type Area, holdStill, limit, nearest, onScreenPart, openingView, reveal, scrollArea, type Size, stillCard, type View } from "./view";
+import { anyOnScreen, type Area, fitView, holdStill, limit, nearest, onScreenPart, openingView, reveal, scrollArea, type Size, stillCard, type View, zoomTo } from "./view";
 
 /** Only what the card shows, so an update that changes nothing on a card does not draw it again. */
 type Card = Pick<Agent, "title" | "status"> & {
@@ -81,6 +81,9 @@ const AgentCard = memo(function AgentCard({ id, data }: NodeProps<CardNode>) {
 const nodeTypes = { agent: AgentCard };
 const STEP = 80;
 const MOVE_MS = 200;
+const ZOOMS = [0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1, 1.25, 1.5];
+const MIN_ZOOM = ZOOMS[0]!;
+const MAX_ZOOM = ZOOMS.at(-1)!;
 
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -93,6 +96,22 @@ function Extent({ cards, size }: { cards: readonly Placed[]; size: Size }) {
     <div className="extent" aria-hidden="true">
       {x ? <i data-along="x" style={{ left: percent(x[0]), width: percent(x[1] - x[0]) }} /> : null}
       {y ? <i data-along="y" style={{ top: percent(y[0]), height: percent(y[1] - y[0]) }} /> : null}
+    </div>
+  );
+}
+
+function ZoomButtons({ onZoom, onFit }: { onZoom: (zoom: number, animate: boolean) => void; onFit: (animate: boolean) => void }) {
+  const { zoom } = useViewport();
+  const smaller = ZOOMS.findLast((z) => z < zoom - 0.01);
+  const larger = ZOOMS.find((z) => z > zoom + 0.01);
+  const percent = `${Math.round(zoom * 100)}%`;
+  const icon = (path: string) => <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true"><path d={path} /></svg>;
+  return (
+    <div role="group" aria-label="Zoom">
+      <button type="button" aria-label="Zoom out" aria-disabled={!smaller} onClick={(e) => smaller && onZoom(smaller, e.detail > 0)}>{icon("M4 8h8")}</button>
+      <button type="button" className="zoom num" title="Back to 100%" aria-label={`Zoom is ${percent}. Back to 100%`} onClick={(e) => onZoom(1, e.detail > 0)}>{percent}</button>
+      <button type="button" aria-label="Zoom in" aria-disabled={!larger} onClick={(e) => larger && onZoom(larger, e.detail > 0)}>{icon("M4 8h8M8 4v8")}</button>
+      <button type="button" onClick={(e) => onFit(e.detail > 0)}>Fit</button>
     </div>
   );
 }
@@ -115,8 +134,8 @@ function useSame<T>(value: T): T {
 }
 
 export interface MapHandle {
-  /** Focuses an agent's card, or the folded one it is inside. */
-  focus(id: string): void;
+  /** Focuses an agent's card, or the folded one it is inside. null focuses the map itself. */
+  focus(id: string | null): void;
 }
 
 interface Props {
@@ -286,7 +305,7 @@ function MapView({ name, agents, selected, target, onSelect, ref }: Props) {
   );
 
   const cardOf = (id: string) => frame.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"] .card`);
-  useImperativeHandle(ref, () => ({ focus: (id) => cardOf(shownAs(tree, folded, id))?.focus({ preventScroll: true }) }), [tree, folded]);
+  useImperativeHandle(ref, () => ({ focus: (id) => (id === null ? frame.current?.querySelector<HTMLElement>(".react-flow") : cardOf(shownAs(tree, folded, id)))?.focus({ preventScroll: true }) }), [tree, folded]);
 
   function onFocus(e: FocusEvent) {
     const id = e.target.closest<HTMLElement>("[data-id]")?.dataset.id;
@@ -314,7 +333,7 @@ function MapView({ name, agents, selected, target, onSelect, ref }: Props) {
   }
 
   const teams = foldable(tree);
-  const open = teams.filter((id) => !folded.has(id));
+  const open = teams.filter((id) => !folded.has(id) && placed.some((c) => c.agent.id === id));
   const foldAll = (ids: readonly string[], on: boolean, animate: boolean) => {
     if (ids.length === 0) return;
     checkEmpty.current = true;
@@ -323,47 +342,51 @@ function MapView({ name, agents, selected, target, onSelect, ref }: Props) {
 
   return (
     <Actions.Provider value={actions}>
-      <div className="map-view" ref={frame} data-animating={animating}>
-        {teams.length > 0 || folded.size > 0 ? (
-          <div className="fold-all" role="group" aria-label="Teams">
-            <button type="button" aria-disabled={open.length === 0} onClick={(e) => foldAll(open, true, e.detail > 0)}>Fold all</button>
-            <button type="button" aria-disabled={folded.size === 0} onClick={(e) => foldAll([...folded], false, e.detail > 0)}>Unfold all</button>
-          </div>
-        ) : null}
-        {opening ? (
-          <ReactFlow
-            nodes={nodes}
-            edges={edges}
-            nodeTypes={nodeTypes}
-            className="dark"
-            defaultViewport={opening}
-            translateExtent={extent}
-            onMoveEnd={(_, view) => updateArea(view)}
-            minZoom={0.2}
-            maxZoom={1.5}
-            panOnScroll
-            panOnScrollSpeed={1}
-            zoomOnDoubleClick={false}
-            nodesDraggable={false}
-            nodesFocusable={false}
-            nodesConnectable={false}
-            elementsSelectable={false}
-            disableKeyboardA11y
-            deleteKeyCode={null}
-            selectionKeyCode={null}
-            multiSelectionKeyCode={null}
-            panActivationKeyCode={null}
-            zoomActivationKeyCode={null}
-            tabIndex={0}
-            aria-label="Agent map. Scroll with the arrow keys, or press Tab to reach the agents."
-            onKeyDown={onKeyDown}
-            onFocus={onFocus}
-          >
-            <Background variant={BackgroundVariant.Dots} gap={20} size={1} />
-            <Controls showInteractive={false} />
-            <Extent cards={placed} size={size.current} />
-          </ReactFlow>
-        ) : null}
+      <div className="map-view" data-animating={animating}>
+        <div className="map-frame" ref={frame}>
+          {opening ? (
+            <ReactFlow
+              nodes={nodes}
+              edges={edges}
+              nodeTypes={nodeTypes}
+              className="dark"
+              defaultViewport={opening}
+              translateExtent={extent}
+              onMoveEnd={(_, view) => updateArea(view)}
+              minZoom={MIN_ZOOM}
+              maxZoom={MAX_ZOOM}
+              panOnScroll
+              panOnScrollSpeed={1}
+              zoomOnDoubleClick={false}
+              nodesDraggable={false}
+              nodesFocusable={false}
+              nodesConnectable={false}
+              elementsSelectable={false}
+              disableKeyboardA11y
+              deleteKeyCode={null}
+              selectionKeyCode={null}
+              multiSelectionKeyCode={null}
+              panActivationKeyCode={null}
+              zoomActivationKeyCode={null}
+              tabIndex={0}
+              aria-label="Agent map. Scroll with the arrow keys, or press Tab to reach the agents."
+              onKeyDown={onKeyDown}
+              onFocus={onFocus}
+            >
+              <Background variant={BackgroundVariant.Dots} gap={20} size={1} />
+              <Extent cards={placed} size={size.current} />
+            </ReactFlow>
+          ) : null}
+        </div>
+        <div className="map-bar">
+          {teams.length > 0 || folded.size > 0 ? (
+            <div role="group" aria-label="Teams">
+              <button type="button" aria-disabled={open.length === 0} onClick={(e) => foldAll(open, true, e.detail > 0)}>Fold all</button>
+              <button type="button" aria-disabled={folded.size === 0} onClick={(e) => foldAll([...folded], false, e.detail > 0)}>Unfold all</button>
+            </div>
+          ) : null}
+          <ZoomButtons onZoom={(zoom, animate) => go(zoomTo(flow.getViewport(), size.current, zoom), animate)} onFit={(animate) => go(fitView(last.current, size.current), animate)} />
+        </div>
       </div>
     </Actions.Provider>
   );

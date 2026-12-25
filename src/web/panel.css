@@ -131,6 +131,13 @@
   .file, .choice { transition: background-color 120ms var(--ease-out), border-color 120ms var(--ease-out); }
 }
 @media (max-width: 860px) {
+  .panel { width: 400px; }
+}
+@media (max-height: 620px) {
+  .composer label, .composer .keys { position: absolute; clip-path: inset(50%); }
+  .composer { padding-block: 8px; }
+}
+@media (max-width: 860px) and (min-height: 760px) {
   .panel { width: auto; flex: 1.4; border-left: 0; border-top: 1px solid var(--line); }
   .bubble { max-width: 70ch; }
 }

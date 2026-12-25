@@ -13,10 +13,10 @@ export interface Size {
 /** Left, top, right and bottom, in map positions. */
 export type Area = readonly [number, number, number, number];
 
-/** How far the map scrolls past its outermost cards. Enough to clear the zoom buttons. */
-const MARGIN = 56;
-/** Room kept around a card that is brought into view: clear of the buttons at the bottom left, and of its own fold button. */
-const SPACE = { left: 56, top: 24, right: 36, bottom: 56 };
+/** How far the map scrolls past its outermost cards. */
+const MARGIN = 32;
+/** Room kept around a card that is brought into view, including its own fold button. */
+const SPACE = { left: 24, top: 24, right: 40, bottom: 24 };
 /** A team fits when at least this much is left on each side. */
 const SIDE = 24;
 
@@ -79,6 +79,23 @@ export function openingView(cards: readonly Placed[], size: Size, wanted: string
   const y = tall ? Math.min(MARGIN - top, Math.max(size.height - MARGIN - bottom, size.height / 2 - (card.y + card.height / 2))) : (size.height - top - bottom) / 2;
   const shown = reveal(card, { x, y, zoom: 1 }, size);
   return { x: Math.round(wide ? shown.x : x), y: Math.round(tall ? shown.y : y), zoom: 1 };
+}
+
+/** Cards stay readable at this size. "Fit" never goes below it. */
+const SMALLEST_FIT = 0.4;
+
+/** Shows as much as possible at a readable size, starting at the lead when that is not everything. */
+export function fitView(cards: readonly Placed[], size: Size): View {
+  const [left, top, right, bottom] = around(cards);
+  const zoom = Math.min(1, Math.max(SMALLEST_FIT, Math.min((size.width - SIDE * 2) / (right - left), (size.height - SIDE * 2) / (bottom - top))));
+  const smaller = cards.map((c) => ({ ...c, x: c.x * zoom, y: c.y * zoom, width: c.width * zoom, height: c.height * zoom }));
+  return { ...openingView(smaller, size, null), zoom };
+}
+
+/** Changes the zoom around the middle of the screen. */
+export function zoomTo(view: View, size: Size, zoom: number): View {
+  const axis = (at: number, middle: number) => middle - ((middle - at) / view.zoom) * zoom;
+  return { x: axis(view.x, size.width / 2), y: axis(view.y, size.height / 2), zoom };
 }
 
 const onScreen = (card: Placed, [left, top, right, bottom]: Area) => card.x < right && card.x + card.width > left && card.y < bottom && card.y + card.height > top;

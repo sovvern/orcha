@@ -120,6 +120,7 @@ export function Chat({ agent, parent, snapshot, client, onSelect }: { agent: Age
   const asks = agent.waitingFor === "question";
   const [handled, setHandled] = useState<readonly string[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
+  /** The message box has been used here, so a new question does not take it away. */
   const [writing, setWriting] = useState(false);
   const thread = useLoad(() => client.messages(agent.id), `${agent.updatedAt}|${desk.sent}`);
   const questions = useLoad<readonly Question[]>(() => (asks ? client.questions(agent.id) : Promise.resolve([])), `${asks}|${agent.updatedAt}|${handled.length}`);
@@ -152,7 +153,10 @@ export function Chat({ agent, parent, snapshot, client, onSelect }: { agent: Age
     if (to === "next" && heading.current) {
       heading.current.focus();
       heading.current.scrollIntoView({ block: "start" });
-    } else (field.current ?? chat.current?.querySelector<HTMLElement>(".panel-scroll"))?.focus();
+    } else if (field.current) {
+      field.current.focus();
+      field.current.setSelectionRange(field.current.value.length, field.current.value.length);
+    } else chat.current?.querySelector<HTMLElement>(".panel-scroll")?.focus();
   });
 
   async function answer(q: Question, answers: Answers) {
@@ -163,7 +167,7 @@ export function Chat({ agent, parent, snapshot, client, onSelect }: { agent: Age
     } catch (cause) {
       const now = await client.questions(agent.id).catch(() => null);
       if (!now || now.some((other) => other.id === q.id)) throw cause;
-      setNotice("That question was already answered somewhere else, so your answer wasn't sent.");
+      setNotice("That question was already answered somewhere else, so your answer wasn’t sent.");
     }
     setHandled((ids) => [...ids, q.id]);
     if (document.activeElement === document.body || chat.current?.contains(document.activeElement)) moveFocus.current = "next";
@@ -177,14 +181,14 @@ export function Chat({ agent, parent, snapshot, client, onSelect }: { agent: Age
       <Thread items={items} ready={thread.value !== undefined} questionId={questionId}>
         {!thread.value && !thread.problem ? <p className="quiet">Loading messages…</p> : null}
         {thread.value && items.length === 0 ? <p className="quiet">No messages yet.</p> : null}
-        {thread.value ? null : <TryAgain what="Couldn't load the conversation." from={thread} />}
+        {thread.value ? null : <TryAgain what="Couldn’t load the conversation." from={thread} />}
         {waitingForQuestion ? <p className="quiet">Loading the question…</p> : null}
-        {questions.value ? null : <TryAgain what="Couldn't load this agent's question." from={questions} />}
+        {questions.value ? null : <TryAgain what="Couldn’t load this agent’s question." from={questions} />}
         {notice ? <p className="notice" role="status">{notice}</p> : null}
         {asks && questions.value && !question && !notice && handled.length === 0 ? <p className="quiet">This agent is waiting for an answer, but no open question was found. Check its thread in T3 Code.</p> : null}
         {question && readOnly ? (
           <>
-            <QuestionText key={question.id} question={question} title={`${agent.title} is asking`} />
+            <QuestionText key={question.id} question={question} title="This agent is asking" />
             <p className="quiet">Orcha is read-only, so answer this in T3 Code. To answer here, open the Read-only menu at the top and switch to messaging.</p>
           </>
         ) : question ? (
@@ -192,13 +196,13 @@ export function Chat({ agent, parent, snapshot, client, onSelect }: { agent: Age
         ) : null}
         {agent.waitingFor === "approval" ? (
           <section className="question">
-            <h3>{agent.title} is waiting for approval</h3>
-            <p>Orcha can’t approve things. Open this agent’s thread in T3 Code and approve it there.</p>
+            <h3>This agent is waiting for approval</h3>
+            <p>Orcha can’t approve things. Open its thread in T3 Code and approve it there.</p>
           </section>
         ) : null}
       </Thread>
       {/* Outside the scrolling part, where it is seen from any position. */}
-      {thread.value && thread.problem ? <div className="stale"><TryAgain what="Couldn't check for new messages." from={thread} /></div> : null}
+      {thread.value && thread.problem ? <div className="stale"><TryAgain what="Couldn’t check for new messages." from={thread} /></div> : null}
       {readOnly && question ? null : (
         <div className="composer">
           {readOnly ? (
@@ -211,7 +215,7 @@ export function Chat({ agent, parent, snapshot, client, onSelect }: { agent: Age
           ) : holdBack ? (
             <button type="button" className="link" onClick={() => { setWriting(true); moveFocus.current = "message"; }}>{desk.draft ? "Go back to your unsent message" : "Send a message instead"}</button>
           ) : (
-            <Composer {...{ agent, parent, client, messages }} fieldRef={field} />
+            <Composer {...{ agent, parent, client, messages }} fieldRef={field} onFocus={() => setWriting(true)} />
           )}
         </div>
       )}

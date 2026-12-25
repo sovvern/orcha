@@ -59,7 +59,7 @@ export async function sendDraft(client: OrchaClient, agentId: string, messages: 
     change(agentId, {
       // Anything typed while this was on its way stays, after the text that comes back.
       draft: desk.draft ? `${text}\n\n${desk.draft}` : text,
-      problem: `Your message wasn't sent. ${reasonOf(cause)}`,
+      problem: `Your message wasn’t sent. ${reasonOf(cause)}`,
       outgoing: desk.outgoing.filter((o) => o.id !== mine.id),
     });
   }

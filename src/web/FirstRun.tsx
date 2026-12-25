@@ -99,7 +99,7 @@ function Wait({ signIn }: { signIn: SignIn }) {
   return (
     <>
       <p role="status">Waiting for T3 Code. Once you have pressed Approve in your browser, Orcha continues by itself and shows your agents here.</p>
-      <p className="quiet">Nothing happening? Check that you chose {T3_LABEL[signIn.access]} and pressed Approve. You can go back to any step.</p>
+      <p className="quiet">Nothing happening? Check that you chose {T3_LABEL[signIn.access]} and pressed Approve.</p>
     </>
   );
 }

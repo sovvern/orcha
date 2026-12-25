@@ -76,10 +76,10 @@ export function createFakeClient(demo: Scenario | null): OrchaClient {
   const state = (): ConnectionState => {
     if (signedOut) return { kind: "signed-out", signIn };
     if (scenario === "loading") return { kind: "connecting" };
-    if (scenario === "never-connected") return { kind: "disconnected", reason: "T3 Code isn't running.", last: null };
+    if (scenario === "never-connected") return { kind: "disconnected", reason: "T3 Code isn’t running.", last: null };
     const snapshot = snapshotOf(scenario === "projects" ? byActivity(agents) : agents, access, scenario !== "projects" && scenario !== "no-limits");
     return scenario === "disconnected"
-      ? { kind: "disconnected", reason: "T3 Code isn't running.", last: snapshot }
+      ? { kind: "disconnected", reason: "T3 Code isn’t running.", last: snapshot }
       : { kind: "connected", snapshot };
   };
   const publish = () => listeners.forEach((listener) => listener(state()));
@@ -137,13 +137,13 @@ export function createFakeClient(demo: Scenario | null): OrchaClient {
     await pause(ms);
     if (scenario !== "errors") return;
     const works = kind === "read" && (id === "storefront" || (id === "payments" && Math.floor(ticks / 4) % 2 === 0));
-    if (!works) throw new Error("T3 Code didn't answer.");
+    if (!works) throw new Error("T3 Code didn’t answer.");
   };
   /** In the "errors" demo, connecting and signing out fail once each. */
   const failing = new Set(scenario === "errors" ? ["sign-in", "sign-out"] : []);
   const failOnce = async (what: string) => {
     await pause(400);
-    if (failing.delete(what)) throw new Error("T3 Code didn't answer.");
+    if (failing.delete(what)) throw new Error("T3 Code didn’t answer.");
   };
 
   function waitForApproval() {
@@ -217,7 +217,7 @@ export function createFakeClient(demo: Scenario | null): OrchaClient {
         update(id, { status: "working", waitingFor: null });
         throw new Error("This question was already answered.");
       }
-      if (access === "read-only" || !question) throw new Error("This question can't be answered any more.");
+      if (access === "read-only" || !question) throw new Error("This question can’t be answered any more.");
       if (question.parts.some((part) => !answers[part.id]?.some((a) => a.trim()))) throw new Error("Every part needs an answer.");
       answered.add(questionId);
       update(id, openQuestions(id).length > 0 ? {} : { status: "working", waitingFor: null });
@@ -234,7 +234,7 @@ export function createFakeClient(demo: Scenario | null): OrchaClient {
     },
     async sendMessage(id, text) {
       await request(400, id, "write");
-      if (access === "read-only" || !find(id).canMessage) throw new Error("This agent can't be messaged.");
+      if (access === "read-only" || !find(id).canMessage) throw new Error("This agent can’t be messaged.");
       add(id, "you", text);
       setTimeout(() => {
         add(id, "agent", "Understood. (This is a demo reply.)");

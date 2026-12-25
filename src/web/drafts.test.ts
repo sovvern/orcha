@@ -51,7 +51,7 @@ describe("sending a draft", () => {
     setDraft("y", "second");
     setDraft("z", "for z");
     await sending;
-    expect(deskOf("y")).toMatchObject({ draft: "first\n\nsecond", outgoing: [], problem: "Your message wasn't sent. Offline." });
+    expect(deskOf("y")).toMatchObject({ draft: "first\n\nsecond", outgoing: [], problem: "Your message wasn’t sent. Offline." });
     expect(deskOf("z")).toMatchObject({ draft: "for z", outgoing: [], problem: null });
   });
   it("sends once when asked twice", async () => {
