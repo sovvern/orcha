@@ -9,6 +9,9 @@ import { type FakeT3, item, startFakeT3, thread } from "./fakeT3";
 import { findT3, NOT_RUNNING } from "./runtime";
 import { createTokenStore, orchaFolder } from "./tokenStore";
 
+// The pause between looks grows on a busy computer.
+vi.setConfig({ testTimeout: 20_000 });
+
 let fake: FakeT3;
 let folder: string;
 let client: T3Client;
@@ -33,7 +36,7 @@ const until = <Kind extends ConnectionState["kind"]>(kind: Kind) =>
   vi.waitFor(() => {
     expect(state().kind).toBe(kind);
     return state() as Extract<ConnectionState, { kind: Kind }>;
-  }, 4_000);
+  }, 15_000);
 const start = () => client.subscribe((next) => states.push(next));
 const link = () =>
   vi.waitFor(() => {

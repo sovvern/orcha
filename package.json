@@ -1,36 +1,35 @@
 {
   "name": "orcha-map",
-  "version": "0.0.0",
+  "productName": "Orcha",
+  "version": "0.1.0",
   "private": true,
-  "description": "A local visual map of your T3 Code agents. Unofficial.",
+  "description": "A live map of your T3 Code agents. Unofficial.",
+  "author": "Orcha",
   "type": "module",
+  "main": "dist/desktop/main.js",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.12"
   },
-  "bin": {
-    "orcha-map": "dist/cli/main.js"
-  },
-  "files": [
-    "dist"
-  ],
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build --outDir dist/app && vite build --ssr src/cli/main.ts --outDir dist/cli",
+    "build": "tsc --noEmit && vite build --outDir dist/app && vite build --ssr src/desktop/main.ts --outDir dist/desktop && vite build --ssr src/cli/main.ts --outDir dist/cli",
+    "desktop": "npm run build && electron .",
+    "installer": "npm run build && electron-builder --win",
     "start": "node dist/cli/main.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
-  "dependencies": {
-    "@fontsource-variable/geist": "^5.3.1",
-    "@xyflow/react": "^13.1.0",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1"
-  },
   "devDependencies": {
+    "@fontsource-variable/geist": "^5.3.1",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
+    "@xyflow/react": "^13.1.0",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"
