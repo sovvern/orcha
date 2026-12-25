@@ -27,6 +27,7 @@ export function Composer({ agent, parent, client, messages, fieldRef, onFocus }:
         className="field"
         autoComplete="off"
         rows={2}
+        placeholder={`Message ${agent.title}`}
         aria-describedby="message-hint"
         value={desk.draft}
         onChange={(e) => setDraft(agent.id, e.target.value)}

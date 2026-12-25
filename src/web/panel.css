@@ -7,7 +7,7 @@
 .panel { width: 440px; flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-left: 1px solid var(--line); }
 .panel-head { padding: 12px 20px 0; border-bottom: 1px solid var(--line); }
 .panel-title { display: flex; justify-content: space-between; gap: 12px; }
-.panel-head h2 { min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.panel-head h2 { min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; }
 .panel-head .status { margin-right: 12px; }
 .panel-head dl { display: flex; gap: 0 16px; font-size: 13px; }
 .panel-head dl > div { display: flex; gap: 6px; flex: none; }
@@ -133,7 +133,9 @@
 @media (max-width: 860px) {
   .panel { width: 400px; }
 }
+.composer .field::placeholder { color: transparent; }
 @media (max-height: 620px) {
+  .composer .field::placeholder { color: var(--dim); }
   .composer label, .composer .keys { position: absolute; clip-path: inset(50%); }
   .composer { padding-block: 8px; }
 }

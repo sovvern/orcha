@@ -72,7 +72,8 @@ function Thread({ items, ready, questionId, children }: { items: readonly Item[]
     atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 32;
     if (atEnd.current) setUnread(false);
   };
-  useEffect(() => {
+  // Stops before the panel leaves the window, which also changes its size.
+  useLayoutEffect(() => {
     const el = scroller.current!;
     let height = el.clientHeight;
     const observer = new ResizeObserver(() => {

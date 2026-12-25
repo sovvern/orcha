@@ -4,16 +4,22 @@
 .react-flow__handle { opacity: 0; }
 .agent-role > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .react-flow__edge.on-path path { stroke: var(--accent); }
-.react-flow__attribution { background: none; }
-.react-flow__attribution a { color: var(--dim); }
+/* React Flow's own credit, moved into the strip so that it covers no card. The map itself is still cut at its edge. */
+.react-flow { overflow: visible !important; }
+.react-flow__renderer { overflow: hidden; }
+.react-flow__attribution.react-flow__panel { margin: 0; padding: 0; background: none; font-size: 12px; line-height: 24px; }
+.react-flow__attribution a { display: block; color: var(--dim); }
+@container (min-width: 400px) {
+  .react-flow__attribution.react-flow__panel { top: calc(100% + 9px); right: 200px; bottom: auto; }
+}
 .react-flow:focus-visible { outline-offset: -2px; }
 .map-view { height: 100%; display: flex; flex-direction: column; }
-.map-frame { flex: 1; min-height: 0; position: relative; }
+.map-frame { flex: 1; min-height: 0; position: relative; container-type: size; }
 /* Its own strip, so no control ever covers a card. */
 .map-bar { flex: none; display: flex; gap: 16px; height: 40px; padding: 0 16px; align-items: center; border-top: 1px solid var(--line); color: var(--dim); font-size: 13px; }
 .map-bar > div { display: flex; }
 .map-bar > :last-child { margin-left: auto; }
-.map-bar button { display: flex; align-items: center; height: 28px; padding: 0 8px; border-radius: 6px; }
+.map-bar button { display: flex; align-items: center; height: 28px; padding: 0 8px; border-radius: 6px; white-space: nowrap; }
 .map-bar button[aria-disabled="true"] { opacity: 0.5; cursor: default; }
 .map-bar .zoom { min-width: 48px; justify-content: center; }
 .agent { position: relative; height: 100%; display: flex; flex-direction: column; }
@@ -47,6 +53,7 @@
 @media (hover: hover) and (pointer: fine) {
   .card:not([aria-pressed="true"]):hover { border-color: var(--dim); }
   .agent:not([data-holds="true"]) .fold:hover { border-color: var(--dim); color: var(--text); }
+  .react-flow__attribution a:hover { color: var(--text); }
   .map-bar button:not([aria-disabled="true"]):hover { background: var(--raised); color: var(--text); }
 }
 @media (prefers-reduced-motion: no-preference) {

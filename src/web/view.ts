@@ -47,9 +47,10 @@ export function onScreenPart(cards: readonly Placed[], view: View, size: Size): 
   return { x: part(area[0], area[2], left, right, cardsAt[0], cardsAt[2]), y: part(area[1], area[3], top, bottom, cardsAt[1], cardsAt[3]) };
 }
 
-/** The nearest view that stays inside `area`. */
+/** The nearest view that stays inside `area`, or its middle when there is room to spare. */
 export function limit(view: View, size: Size, area: Area): View {
-  const axis = (at: number, space: number, from: number, to: number) => Math.min(-from * view.zoom, Math.max(space - to * view.zoom, at));
+  const axis = (at: number, space: number, from: number, to: number) =>
+    (to - from) * view.zoom <= space ? (space - (from + to) * view.zoom) / 2 : Math.min(-from * view.zoom, Math.max(space - to * view.zoom, at));
   return { zoom: view.zoom, x: axis(view.x, size.width, area[0], area[2]), y: axis(view.y, size.height, area[1], area[3]) };
 }
 
@@ -82,7 +83,7 @@ export function openingView(cards: readonly Placed[], size: Size, wanted: string
 }
 
 /** Cards stay readable at this size. "Fit" never goes below it. */
-const SMALLEST_FIT = 0.4;
+const SMALLEST_FIT = 0.7;
 
 /** Shows as much as possible at a readable size, starting at the lead when that is not everything. */
 export function fitView(cards: readonly Placed[], size: Size): View {

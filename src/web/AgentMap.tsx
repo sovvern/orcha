@@ -102,15 +102,23 @@ function Extent({ cards, size }: { cards: readonly Placed[]; size: Size }) {
 
 function ZoomButtons({ onZoom, onFit }: { onZoom: (zoom: number, animate: boolean) => void; onFit: (animate: boolean) => void }) {
   const { zoom } = useViewport();
-  const smaller = ZOOMS.findLast((z) => z < zoom - 0.01);
-  const larger = ZOOMS.find((z) => z > zoom + 0.01);
+  // Quick presses count from where the last one is going, not from where the movement has got to.
+  const goal = useRef({ zoom: 1, until: 0 });
+  const step = (find: (from: number) => number | undefined, animate: boolean) => {
+    const to = find(performance.now() < goal.current.until ? goal.current.zoom : zoom);
+    if (to === undefined) return;
+    goal.current = { zoom: to, until: performance.now() + MOVE_MS + 50 };
+    onZoom(to, animate);
+  };
+  const smaller = (from: number) => ZOOMS.findLast((z) => z < from - 0.01);
+  const larger = (from: number) => ZOOMS.find((z) => z > from + 0.01);
   const percent = `${Math.round(zoom * 100)}%`;
   const icon = (path: string) => <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true"><path d={path} /></svg>;
   return (
     <div role="group" aria-label="Zoom">
-      <button type="button" aria-label="Zoom out" aria-disabled={!smaller} onClick={(e) => smaller && onZoom(smaller, e.detail > 0)}>{icon("M4 8h8")}</button>
-      <button type="button" className="zoom num" title="Back to 100%" aria-label={`Zoom is ${percent}. Back to 100%`} onClick={(e) => onZoom(1, e.detail > 0)}>{percent}</button>
-      <button type="button" aria-label="Zoom in" aria-disabled={!larger} onClick={(e) => larger && onZoom(larger, e.detail > 0)}>{icon("M4 8h8M8 4v8")}</button>
+      <button type="button" aria-label="Zoom out" aria-disabled={!smaller(zoom)} onClick={(e) => step(smaller, e.detail > 0)}>{icon("M4 8h8")}</button>
+      <button type="button" className="zoom num" title="Back to 100%" aria-label={`Zoom is ${percent}. Back to 100%`} onClick={(e) => step(() => 1, e.detail > 0)}>{percent}</button>
+      <button type="button" aria-label="Zoom in" aria-disabled={!larger(zoom)} onClick={(e) => step(larger, e.detail > 0)}>{icon("M4 8h8M8 4v8")}</button>
       <button type="button" onClick={(e) => onFit(e.detail > 0)}>Fit</button>
     </div>
   );
@@ -134,7 +142,7 @@ function useSame<T>(value: T): T {
 }
 
 export interface MapHandle {
-  /** Focuses an agent's card, or the folded one it is inside. null focuses the map itself. */
+  /** Focuses an agent's card, or the folded one it is inside. Without one, the map itself. */
   focus(id: string | null): void;
 }
 
@@ -305,7 +313,12 @@ function MapView({ name, agents, selected, target, onSelect, ref }: Props) {
   );
 
   const cardOf = (id: string) => frame.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"] .card`);
-  useImperativeHandle(ref, () => ({ focus: (id) => (id === null ? frame.current?.querySelector<HTMLElement>(".react-flow") : cardOf(shownAs(tree, folded, id)))?.focus({ preventScroll: true }) }), [tree, folded]);
+  useImperativeHandle(ref, () => ({
+    focus(id) {
+      const card = id === null ? null : cardOf(shownAs(tree, folded, id));
+      (card ?? frame.current?.querySelector<HTMLElement>(".react-flow"))?.focus({ preventScroll: true });
+    },
+  }), [tree, folded]);
 
   function onFocus(e: FocusEvent) {
     const id = e.target.closest<HTMLElement>("[data-id]")?.dataset.id;

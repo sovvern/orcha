@@ -37,14 +37,27 @@ describe("opening", () => {
 describe("fit and zoom", () => {
   it("shows a whole team, never larger than full size", () => {
     expect(fitView(small, size)).toEqual(openingView(small, size, null));
-    const view = fitView(closed, { width: 600, height: 500 });
-    const [left, top, right, bottom] = visible(view, { width: 600, height: 500 });
+    const view = fitView(closed, { width: 600, height: 700 });
+    const [left, top, right, bottom] = visible(view, { width: 600, height: 700 });
     for (const c of closed) expect(c.x >= left && c.y >= top && c.x + c.width <= right && c.y + c.height <= bottom).toBe(true);
   });
   it("stays readable and at the lead when the team is too large", () => {
     const view = fitView(open, { width: 1000, height: 500 });
-    expect(view.zoom).toBe(0.4);
+    expect(view.zoom).toBe(0.7);
     expect(onScreen(find(open, "lead"), view).y).toBeGreaterThan(0);
+  });
+  it("keeps the cards in the middle when zooming out and back to 100%", () => {
+    const zoom = (view: View, to: number) => limit(zoomTo(view, size, to), size, scrollArea(small, view, size));
+    const start = openingView(small, size, null);
+    let view = start;
+    for (const to of [0.8, 0.6, 0.4, 0.2]) {
+      view = zoom(view, to);
+      const [left, , right] = visible(view, size);
+      expect((left + right) / 2).toBeCloseTo((visible(start, size)[0] + visible(start, size)[2]) / 2);
+    }
+    const back = zoom(view, 1);
+    expect(back.x).toBeCloseTo(start.x);
+    expect(back.y).toBeCloseTo(start.y);
   });
   it("zooms around the middle", () => {
     const view = { x: 40, y: -300, zoom: 0.5 };
