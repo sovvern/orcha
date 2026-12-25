@@ -10,7 +10,7 @@ let root: string;
 let bin: string;
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), "orcha it's $HOME "));
+  root = await mkdtemp(join(tmpdir(), "orcha it's ’ $HOME "));
   bin = join(root, ".t3", "bin");
   await mkdir(bin, { recursive: true });
   await writeFile(join(bin, windows ? "t3.cmd" : "t3"), windows ? "@echo ran %*\r\n" : '#!/bin/sh\necho "ran $*"\n', { mode: 0o755 });

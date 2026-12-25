@@ -10,8 +10,8 @@ export function t3Command(home = homedir(), path = process.env.PATH ?? "", windo
   // T3 Code's own installer puts it here without adding the folder to PATH.
   const full = inFolder(join(home, ".t3", "bin"));
   if (!full) return "t3";
-  // PowerShell on Windows, sh elsewhere. Single quotes keep every character as it is in both.
-  return windows ? `& '${full.replaceAll("'", "''")}'` : `'${full.replaceAll("'", "'\\''")}'`;
+  // PowerShell on Windows, which also takes curly quotes for quotes. sh elsewhere.
+  return windows ? `& '${full.replace(/['‘’‚‛]/g, "$&$&")}'` : `'${full.replaceAll("'", "'\\''")}'`;
 }
 
 function isProgram(file: string): boolean {

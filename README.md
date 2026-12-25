@@ -7,7 +7,7 @@ Orcha is unofficial. It is not affiliated with or endorsed by T3 Tools, Inc.
 ## What you need
 
 - [T3 Code](https://github.com/pingdotgg/t3code), open on the same computer. Orcha was built against version 0.1.17.
-- [Node.js](https://nodejs.org) 22 or newer.
+- [Node.js](https://nodejs.org) 22.12 or newer.
 - Git, if you want to see code changes.
 
 ## Start it

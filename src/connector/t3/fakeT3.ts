@@ -61,8 +61,14 @@ export async function startFakeT3() {
     stream: false,
     /** Answers the next call as if the sign-in were invalid. */
     refuseOnce: false,
+    /** How long MCP calls take, in milliseconds. */
+    delay: 0,
+    /** How long making a sign-in link takes. */
+    linkDelay: 0,
     /** Moves the last thread to the front after the first page, as an update there would. */
     moveOnce: false,
+    /** Removes the first thread after the first page. */
+    archiveOnce: false,
     sendFailure: null as { code: string; message: string } | null,
     respondFailure: null as { code: string; message: string } | null,
     /** What T3's page does when the person approves or declines. Returns the address it sends the browser to. */
@@ -103,6 +109,8 @@ export async function startFakeT3() {
       const next = from + fake.listPage;
       const answer = ok({ threads: rows, nextCursor: next < fake.threads.length ? next : null, total: fake.threads.length });
       if (fake.moveOnce) fake.threads.unshift(fake.threads.pop()!);
+      if (fake.archiveOnce) fake.threads.shift();
+      fake.archiveOnce = false;
       fake.moveOnce = false;
       return answer;
     }
@@ -142,6 +150,7 @@ export async function startFakeT3() {
       response.writeHead(status, { "content-type": "application/json", ...headers });
       response.end(value === undefined ? "" : JSON.stringify(value));
     };
+    if (request.url === "/oauth/mcp/register" && fake.linkDelay) await new Promise((resolve) => setTimeout(resolve, fake.linkDelay));
     if (request.url === "/oauth/mcp/register") return reply(201, { client_id: randomUUID(), ...JSON.parse(body) });
     if (request.url === "/oauth/mcp/revoke") {
       const token = new URLSearchParams(body).get("token")!;
@@ -159,6 +168,7 @@ export async function startFakeT3() {
       return reply(200, { access_token: fake.newToken(), token_type: "Bearer", expires_in: 3600, scope: fake.scope });
     }
     if (request.url !== "/mcp") return reply(404);
+    if (fake.delay) await new Promise((resolve) => setTimeout(resolve, fake.delay));
     if (fake.refuseOnce) {
       fake.refuseOnce = false;
       return reply(401, {});

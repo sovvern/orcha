@@ -134,8 +134,8 @@ function findParents(threads: readonly Thread[], details: ReadonlyMap<string, De
   return parents;
 }
 
-/** Only Claude Code writes the logs that tokens are counted from. */
-export const isClaude = (thread: Thread) => /claude/i.test(thread.providerInstanceId);
+/** T3 names providers after their kind, then a label. Only Claude Code writes the logs that tokens are counted from. */
+export const isClaude = (thread: Thread) => /^claudeAgent(_|$)/.test(thread.providerInstanceId);
 
 export function statusOf(thread: Thread): AgentStatus {
   if (thread.waitingForInput) return "needs-you";

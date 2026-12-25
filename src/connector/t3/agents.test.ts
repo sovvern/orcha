@@ -81,7 +81,7 @@ test("a shared folder is never attributed to one agent, even when the other one 
 });
 
 test("agents in one repository share its changes, and only Claude agents get tokens from Claude's logs", () => {
-  const { team, agent } = build([thread("a", { updatedAt: ago(0) }), thread("b", { updatedAt: ago(0) }), thread("c", { providerInstanceId: "codex", updatedAt: ago(0) })], {}, { b: { worktreePath: "/work/a/sub" } });
+  const { team, agent } = build([thread("a", { updatedAt: ago(0) }), thread("b", { updatedAt: ago(0) }), thread("c", { providerInstanceId: "codex_claude_proxy", updatedAt: ago(0) })], {}, { b: { worktreePath: "/work/a/sub" } });
   expect(agent("a")!.changes).toBe("shared");
   expect(agent("b")!.changes).toBe("shared");
   expect(agent("c")!.changes).toBe("own");
