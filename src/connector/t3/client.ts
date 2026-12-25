@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { Access, Agent, ConnectionState, OrchaClient, PullRequest, SignIn, Snapshot, UsageSummary } from "../../shared/contract";
 import type { createGitReader } from "../git";
@@ -227,12 +228,14 @@ export function createT3Client({ findT3, store, usage, git, interval = 2_000 }: 
     return current;
   };
   /** What git needs to compare an agent with its parent. null when changes cannot be told apart. */
-  const workspace = (id: string) => {
+  const workspace = async (id: string) => {
     const found = agent(id);
     const folder = team.folders.get(id);
     if (found.changes !== "own" || folder === undefined) return null;
     const parent = team.agents.find((candidate) => candidate.id === found.parentId);
-    return { folder, parentBranch: parent?.branch ?? null };
+    // T3 names no branch for an agent that works in the project folder itself.
+    const parentBranch = parent?.branch ?? (await currentBranch(team.folders.get(parent?.id ?? "")));
+    return { folder, parentBranch };
   };
 
   return {
@@ -289,11 +292,11 @@ export function createT3Client({ findT3, store, usage, git, interval = 2_000 }: 
       refreshSoon();
     },
     async changes(id) {
-      const where = workspace(id);
+      const where = await workspace(id);
       return where === null ? [] : git.changes(where);
     },
     async diff(id, change, path) {
-      const where = workspace(id);
+      const where = await workspace(id);
       if (where === null) throw new Error("This change no longer exists.");
       return git.diff(where, change, path);
     },
@@ -395,8 +398,20 @@ async function readPullRequests(mcp: McpClient, thread: Thread, known: readonly 
 }
 
 function isRepository(folder: string): boolean {
+  return gitEntry(folder) !== null;
+}
+
+function gitEntry(folder: string): string | null {
   for (let at = folder; ; at = dirname(at)) {
-    if (existsSync(join(at, ".git"))) return true;
-    if (dirname(at) === at) return false;
+    if (existsSync(join(at, ".git"))) return join(at, ".git");
+    if (dirname(at) === at) return null;
   }
+}
+
+async function currentBranch(folder: string | undefined): Promise<string | null> {
+  const entry = folder === undefined ? null : gitEntry(folder);
+  if (entry === null) return null;
+  // In a worktree .git is a file that names the real folder. T3 reports the branch of those itself.
+  const head = await readFile(join(entry, "HEAD"), "utf8").catch(() => "");
+  return /^ref: refs\/heads\/(.+)$/m.exec(head)?.[1] ?? null;
 }

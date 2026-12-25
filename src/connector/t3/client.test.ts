@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -279,6 +279,19 @@ test("changes of agents that share a folder are not guessed", async () => {
   expect(git.changes).not.toHaveBeenCalled();
 });
 
+test("a worker is compared with the branch its parent is on", async () => {
+  const [main, own] = [join(folder, "main"), join(folder, "own")];
+  await mkdir(join(main, ".git"), { recursive: true });
+  await mkdir(join(own, ".git"), { recursive: true });
+  await writeFile(join(main, ".git", "HEAD"), "ref: refs/heads/team/shop
+");
+  fake.projects = [{ id: "p1", title: "Shop", workspaceRoot: main }];
+  fake.threads = [thread("lead", { worktreePath: null }), thread("a", { parentThreadId: "lead", relationshipToParent: "subagent", worktreePath: own, branch: "a" })];
+  await connect();
+  await client.changes("a");
+  expect(git.changes).toHaveBeenCalledWith({ folder: own, parentBranch: "team/shop" });
+});
+
 test("the token file is private to its owner", async () => {
   await createTokenStore(folder).save({ token: "t", access: "read-only", full: false, expiresAt: Date.now() + 1_000 });
   expect(await readdir(folder)).toEqual(["sign-in.json"]);
@@ -296,7 +309,6 @@ test("each system has its own private folder", () => {
 
 test("finds T3's port, and only ever on this computer", async () => {
   await expect(findT3(folder)).rejects.toThrow(NOT_RUNNING);
-  const { mkdir } = await import("node:fs/promises");
   await mkdir(join(folder, "userdata"));
   const file = join(folder, "userdata", "server-runtime.json");
   await writeFile(file, JSON.stringify({ host: "evil.example", origin: "http://evil.example", port: 4000 }));
