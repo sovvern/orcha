@@ -147,6 +147,15 @@ test("signing in again replaces and revokes the earlier sign-in", async () => {
   await vi.waitFor(() => expect(fake.revoked).toEqual([old]));
 });
 
+test("a sign-in that cannot start leaves the existing connection alone", async () => {
+  await connect();
+  running = false;
+  await expect(client.signIn("messaging")).rejects.toThrow(NOT_RUNNING);
+  await until("disconnected");
+  running = true;
+  await until("connected");
+});
+
 test("signing out revokes the token and deletes it", async () => {
   await connect();
   const [token] = fake.tokens;

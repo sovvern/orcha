@@ -82,10 +82,12 @@ export function createT3Client({ findT3, store, usage, git, interval = 2_000 }: 
   };
 
   /** Finds T3 again each time, because its port can change when it restarts. */
-  const connect = async () => {
+  const connect = async (current: () => boolean) => {
     const signedIn = connection?.signedIn ?? (await store.load());
     if (signedIn === null) throw new SignedOutError("Orcha is signed out of T3 Code.");
     const origin = await findT3();
+    // Signing in or out in the meantime has already settled the connection.
+    if (!current()) return null;
     if (connection?.origin !== origin || connection.signedIn !== signedIn) {
       connection = { signedIn, origin, mcp: createMcpClient(origin, signedIn.token) };
     }
@@ -96,8 +98,9 @@ export function createT3Client({ findT3, store, usage, git, interval = 2_000 }: 
     const started = era;
     const current = () => started === era && !closed;
     try {
-      const { mcp, signedIn } = await connect();
-      if (!current()) return;
+      const connected = await connect(current);
+      if (connected === null) return;
+      const { mcp, signedIn } = connected;
       const threads = await listThreads(mcp);
       if (Date.now() - projectsReadAt > PROJECTS_INTERVAL || threads.some((thread) => !projects.has(thread.projectId))) {
         projects = await listProjects(mcp);
@@ -167,8 +170,19 @@ export function createT3Client({ findT3, store, usage, git, interval = 2_000 }: 
     attempt?.cancel();
     attempt = null;
     clearTimeout(timer);
-    const origin = await findT3();
-    const next = await startSignIn(origin, access);
+    let origin: string;
+    let next: SignInAttempt;
+    try {
+      origin = await findT3();
+      next = await startSignIn(origin, access);
+    } catch (error) {
+      if (started === era) {
+        // Nothing changed: an earlier connection carries on, and a cancelled link disappears.
+        if (state.kind === "signed-out") publish({ kind: "signed-out", signIn: null });
+        else schedule(0);
+      }
+      throw error;
+    }
     if (started !== era || closed) return next.cancel();
     attempt = next;
     const signIn: SignIn = { access, url: next.url, codeCommand: codeCommand(access), problem };
@@ -177,7 +191,8 @@ export function createT3Client({ findT3, store, usage, git, interval = 2_000 }: 
       async (signedIn) => {
         if (attempt !== next) return void revoke(origin, signedIn.token).catch(() => {});
         const previous = connection?.signedIn ?? (await store.load());
-        await store.save(signedIn);
+        // If it cannot be saved, it still works until Orcha stops.
+        await store.save(signedIn).catch(() => {});
         attempt = null;
         era++;
         forget();
