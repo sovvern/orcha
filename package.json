@@ -8,7 +8,7 @@
   "type": "module",
   "main": "dist/desktop/main.js",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.12"
   },
   "scripts": {
     "dev": "vite",

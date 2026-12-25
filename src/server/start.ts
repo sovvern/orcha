@@ -24,4 +24,5 @@ export async function startOrcha(appFolder: string, dataFolder: string, port: nu
   };
 }
 
-export const portInUse = (error: unknown) => (error as NodeJS.ErrnoException).code === "EADDRINUSE";
+/** Windows says EACCES when a program or the system keeps the port for itself. */
+export const portTaken = (error: unknown) => ["EADDRINUSE", "EACCES"].includes((error as NodeJS.ErrnoException).code ?? "");

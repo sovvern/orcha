@@ -51,7 +51,7 @@ A worker is compared with the branch of its parent, from the point where they sp
 ## Security
 
 - The server listens on `127.0.0.1` and checks the `Host` and `Origin` headers, so other computers and other websites cannot use it.
-- Every API request needs a secret made for that run. It is in the part of the address that browsers never send, and then in a request header. The app's own files are the only thing served without it. They contain nothing private.
+- Every API request needs a secret made for that run. It is in the part of the address that browsers never send, and then in a request header. The app's own files are the only thing served without it. They contain nothing private. The window keeps the secret in its session storage, which Chromium may write into the Orcha folder. It stops working when Orcha closes.
 - Sign-in uses OAuth with PKCE, on T3 Code's own page. The token stays in the server, in `sign-in.json` in `%LOCALAPPDATA%\Orcha`, which other people on the computer cannot read. It is not encrypted.
 - Orcha uses the narrower of what you chose in Orcha and what you approved in T3 Code. For read-only, the code itself is limited to reading.
 - git runs without a shell, with a time limit, with the repository's hooks and filter programs turned off, and only with commands that read.

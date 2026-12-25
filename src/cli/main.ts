@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { findT3 } from "../connector/t3/runtime";
 import { orchaFolder } from "../connector/t3/tokenStore";
-import { portInUse, startOrcha } from "../server/start";
+import { portTaken, startOrcha } from "../server/start";
 import { openBrowser } from "./browser";
 
 const HELP = `Orcha shows your T3 Code agents as a live map in your browser.
@@ -22,7 +22,7 @@ async function main() {
   // The build puts this file in dist/cli and the app in dist/app.
   const appFolder = join(import.meta.dirname, "..", "app");
   const server = await startOrcha(appFolder, orchaFolder(), options.port).catch((error) => {
-    throw portInUse(error) ? new Error(`Port ${options.port} is already in use. Choose another one, or leave out --port.`) : error;
+    throw portTaken(error) ? new Error(`Port ${options.port} is not free. Choose another one, or leave out --port.`) : error;
   });
 
   const running = await findT3().then(answers, () => false);

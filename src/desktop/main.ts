@@ -3,8 +3,8 @@ import { app, BrowserWindow, dialog, Menu, nativeTheme, screen, session, shell }
 import { findT3 } from "../connector/t3/runtime";
 import { orchaFolder } from "../connector/t3/tokenStore";
 import type { RunningServer } from "../server";
-import { portInUse, startOrcha } from "../server/start";
-import { browserLink, isOrcha } from "./links";
+import { portTaken, startOrcha } from "../server/start";
+import { browserLink, isOrcha, mayAsk, PAGE_LIMITS } from "./links";
 import { readPlace, savePlace, SMALLEST } from "./place";
 
 /** The browser keeps small settings per address, so use the same port each time when it is free. */
@@ -31,14 +31,7 @@ if (app.requestSingleInstanceLock()) {
     window?.focus();
   });
   app.on("window-all-closed", () => app.quit());
-  app.on("will-quit", (event) => {
-    if (server === null) return;
-    // Quit once the server has stopped.
-    event.preventDefault();
-    const stopping = server;
-    server = null;
-    void stopping.close().finally(() => app.quit());
-  });
+  app.on("will-quit", () => void server?.close());
   void app.whenReady().then(open);
 } else {
   app.quit();
@@ -51,17 +44,15 @@ async function open(): Promise<void> {
   const appFolder = join(import.meta.dirname, "..", "app");
   const start = (port: number) => startOrcha(appFolder, app.getPath("userData"), port);
   server = await start(PORT).catch((error) => {
-    if (portInUse(error)) return start(0);
+    if (portTaken(error)) return start(0);
     throw error;
   });
   const { url } = server;
   const { origin } = new URL(url);
 
   const rules = session.defaultSession;
-  // Copying the sign-in command is the one thing the page may ask for.
-  const allowed = (permission: string, from: string) => permission === "clipboard-sanitized-write" && isOrcha(from, origin);
-  rules.setPermissionRequestHandler((_contents, permission, answer, details) => answer(allowed(permission, details.requestingUrl)));
-  rules.setPermissionCheckHandler((_contents, permission, from) => allowed(permission, from));
+  rules.setPermissionRequestHandler((_contents, permission, answer, details) => answer(mayAsk(permission, details.requestingUrl, origin)));
+  rules.setPermissionCheckHandler((_contents, permission, from) => mayAsk(permission, from, origin));
   rules.on("will-download", (event) => event.preventDefault());
 
   const file = join(app.getPath("userData"), "window.json");
@@ -75,15 +66,7 @@ async function open(): Promise<void> {
     show: false,
     // The packaged program has its own icon.
     ...(app.isPackaged ? {} : { icon: join(app.getAppPath(), "build", "icon.ico") }),
-    webPreferences: {
-      sandbox: true,
-      contextIsolation: true,
-      nodeIntegration: false,
-      webSecurity: true,
-      devTools: !app.isPackaged,
-      // It would download word lists.
-      spellcheck: false,
-    },
+    webPreferences: { ...PAGE_LIMITS, devTools: !app.isPackaged },
   });
   const opened = window;
   const { webContents } = opened;
@@ -91,7 +74,6 @@ async function open(): Promise<void> {
   const stay = (event: { readonly url: string; preventDefault(): void }) => {
     if (!isOrcha(event.url, origin)) event.preventDefault();
   };
-  webContents.on("will-navigate", stay);
   webContents.on("will-redirect", stay);
   webContents.on("will-frame-navigate", stay);
   webContents.on("will-attach-webview", (event) => event.preventDefault());
@@ -109,7 +91,11 @@ async function open(): Promise<void> {
   });
   opened.on("close", () => savePlace(file, opened.getNormalBounds(), opened.isMaximized()));
   opened.on("closed", () => (window = null));
-  await opened.loadURL(url);
+  // Without this listener Electron prints the address, with its secret. -3 is a blocked or interrupted load.
+  webContents.on("did-fail-load", (_event, code, _text, _address, isMainFrame) => {
+    if (isMainFrame && code !== -3) fail();
+  });
+  await opened.loadURL(url).catch(() => {});
 }
 
 async function openInBrowser(address: string): Promise<void> {

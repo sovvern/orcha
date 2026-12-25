@@ -23,6 +23,13 @@ test("a screen that is gone does not hide the window", () => {
   expect(readPlace(file, SCREEN)).toEqual({ width: 1000, height: 700, maximized: false });
 });
 
+test("a window that could not be dragged back is moved", () => {
+  for (const [x, y] of [[100, -200], [1880, 50], [-950, 50], [100, 1030]] as const) {
+    savePlace(file, { x, y, width: 1000, height: 700 }, false);
+    expect(readPlace(file, SCREEN), `${x},${y}`).not.toHaveProperty("x");
+  }
+});
+
 test("damaged files and tiny sizes are repaired", () => {
   for (const text of ["", "null", "[]", '{"x":"1"}', "{"]) {
     writeFileSync(file, text);
