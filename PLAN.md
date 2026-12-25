@@ -1,6 +1,6 @@
 # Orcha plan
 
-Orcha is a local web app that shows your T3 Code agents as a live map. You can click an agent to talk to it or see its code changes, and see token usage at the top. It is unofficial and not affiliated with T3 Tools, Inc.
+Orcha is a desktop app that shows your T3 Code agents as a live map. You can click an agent to talk to it or see its code changes, and see token usage at the top. It is unofficial and not affiliated with T3 Tools, Inc.
 
 Only the lead changes this file and `src/shared/`.
 
@@ -10,10 +10,10 @@ Only the lead changes this file and `src/shared/`.
 - Teams can be folded, and large teams scroll at a readable size instead of shrinking.
 - Click an agent to read its conversation, message it, answer its questions, and see its commits, uncommitted work, diffs and pull requests.
 - New tokens today, usage limits, and how many agents are working or waiting, along the top.
-- One command to install and run. A guided first run connects it to T3.
+- Installs and opens like any other desktop app, in its own window, with no terminal or browser tab to keep open. Windows first; keep the code ready for macOS and Linux. A guided first run connects it to T3.
 - Read-only by default. Messaging is a separate choice.
 
-Not in version 1: starting agents, several machines, a phone app, hosting, accounts.
+Not in version 1: automatic updates, a tray icon, starting agents, several machines, a phone app, hosting, accounts.
 
 ## Parts and owners
 
@@ -22,7 +22,8 @@ Not in version 1: starting agents, several machines, a phone app, hosting, accou
 | Shared data format | `src/shared/` | Lead |
 | Demo data | `src/fake/` | Interface manager |
 | Browser client for the local server | `src/client/` | Connector manager |
-| T3 connection, usage, code changes, local server, install command | `src/connector/`, `src/server/`, `src/cli/`, `docs/`, `README.md` | Connector manager |
+| Desktop window and installer | `src/desktop/`, `build/`, `electron-builder.yml` | Connector manager |
+| T3 connection, usage, code changes, local server, developer command | `src/connector/`, `src/server/`, `src/cli/`, `docs/`, `README.md` | Connector manager |
 | Map, panel, top bar, first-run screens | `src/web/`, `index.html` | Interface manager |
 | `package.json`, lockfile, config files | root | Lead. Ask before adding a dependency |
 
@@ -44,6 +45,14 @@ The interface only talks to an `OrchaClient` (`src/shared/contract.ts`). It has 
 
 Not tested yet: answering an agent's question or approval, messaging an agent mid-task, read-only sign-in.
 
+## Desktop app
+
+- Electron. The main process starts the existing connector and local server, and the window opens the server's address. There is no second way to reach the data and no preload script unless one is truly needed.
+- The window keeps `sandbox`, `contextIsolation` and web security on, and Node off. It can only show Orcha's own address. Permission requests are refused.
+- Links open in the person's normal browser, and only T3 Code's approval page on this computer or `https:` addresses. Everything else is blocked.
+- One copy runs at a time. Opening it again brings the window forward. Closing the window quits Orcha and stops the server. The window remembers its size and position.
+- `npm start` stays as a developer command and is not advertised.
+
 ## Rules
 
 - The server listens on `127.0.0.1` only, checks the `Host` and `Origin` headers, and requires a per-run secret for every request. Other websites must not be able to read agents or send messages.
@@ -54,9 +63,9 @@ Not tested yet: answering an agent's question or approval, messaging an agent mi
 
 ## Design
 
-Follow the approved mockup and the current app shell. They override any skill.
+Follow the layout of the approved mockup and the current app shell. They override any skill.
 
-- Dark navy, dotted background, thin curved lines, quiet cards. Colour is for status and selection.
+- Neutral black (`#0a0a0a`), dotted background, thin curved lines, quiet cards. Selection is white. Colour is only for status and code changes. The person asked for this look, "black and clean like t3 and other famous software", and it replaces the navy of the first mockup.
 - No decorative gradients, glows, badges or filler text. Sentence case.
 - Every status has a text label. Everything works with a keyboard.
 - Check these states: first run, empty, connecting, disconnected, read-only, failed, long names, 36 agents, narrow window.
@@ -68,7 +77,7 @@ Skills in `.claude/skills/`: `impeccable` (main process; its scripts are deliber
 1. Foundation: this shell, the data format and demo data. **The person approves it.**
 2. Connector manager and Interface manager work in parallel, each on its own branch with up to two workers.
 3. The lead merges one branch at a time and tests with a real team.
-4. The lead tests a clean install, then the person approves.
+4. The lead tests the installer on a clean profile, then the person approves.
 
 ## Done means
 
