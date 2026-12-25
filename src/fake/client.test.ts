@@ -93,6 +93,16 @@ describe("connecting", () => {
     await approve("Read only");
     expect(state()).toMatchObject({ kind: "connected", snapshot: { access: "read-only" } });
   });
+  it("returns to the map when switching access is cancelled, and to the first screen otherwise", async () => {
+    const team = open("team");
+    await done(team.client.signIn("read-only"));
+    await done(team.client.cancelSignIn());
+    expect(team.state()).toMatchObject({ kind: "connected", snapshot: { access: "messaging" } });
+    const first = open("signed-out");
+    await done(first.client.signIn("read-only"));
+    await done(first.client.cancelSignIn());
+    expect(first.state()).toEqual({ kind: "signed-out", signIn: null });
+  });
   it("signs out, and in the errors demo only at the second attempt", async () => {
     const team = open("team");
     await done(team.client.signOut());

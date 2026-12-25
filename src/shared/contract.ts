@@ -148,6 +148,8 @@ export interface OrchaClient {
   subscribe(listener: (state: ConnectionState) => void): () => void;
   /** Starts signing in. Progress arrives through `subscribe`. Calling it again starts over. */
   signIn(access: Access): Promise<void>;
+  /** Stops the current sign-in. Returns to the map if an earlier sign-in still works, otherwise to the first screen. */
+  cancelSignIn(): Promise<void>;
   /** Removes Orcha's access from T3 Code. */
   signOut(): Promise<void>;
   questions(agentId: string): Promise<readonly Question[]>;

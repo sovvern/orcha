@@ -101,7 +101,7 @@ export function Changes({ agent, client }: { agent: Agent; client: OrchaClient }
   return (
     <div className="panel-scroll">
       <div className="changes">
-        {agent.changes === "shared" ? <p className="notice">Other agents work in the same folder, so some of these changes may be theirs.</p> : null}
+        {agent.changes === "shared" && list.length > 0 ? <p className="notice">Other agents work in the same folder, so some of these changes may be theirs.</p> : null}
         {agent.pullRequests.length > 0 ? (
           <ul className="pull-requests" aria-label="Pull requests">
             {agent.pullRequests.map((pr) => {
@@ -117,7 +117,7 @@ export function Changes({ agent, client }: { agent: Agent; client: OrchaClient }
         ) : null}
         {!changes.value && !changes.problem ? <p className="quiet">Loading changes…</p> : null}
         <TryAgain what={changes.value ? "Couldn't refresh the changes." : "Couldn't load the changes."} from={changes} />
-        {changes.value && list.length === 0 ? <p className="quiet">No code changes yet.</p> : null}
+        {changes.value && list.length === 0 ? <p className="quiet">{agent.changes === "shared" ? "Other agents work in the same folder, so Orcha can’t tell which changes belong to this one." : "No code changes yet."}</p> : null}
         {list.slice(0, shown).map((change) => <ChangeSection key={change.id} {...{ change, agent, client }} />)}
         {list.length > shown ? <button type="button" className="button" onClick={() => setShown(shown + COMMITS)}>Show earlier commits</button> : null}
       </div>

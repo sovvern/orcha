@@ -64,6 +64,8 @@ export function createFakeClient(demo: Scenario | null): OrchaClient {
     }
   };
   let signIn = load();
+  /** An earlier sign-in still works, so cancelling returns to the map. */
+  let earlier = false;
   let signedOut = signIn !== null || scenario === "signed-out" || scenario === "sign-in-problem";
   let problems = scenario === "sign-in-problem" ? 1 : 0;
   let approvals: BroadcastChannel | undefined;
@@ -178,14 +180,23 @@ export function createFakeClient(demo: Scenario | null): OrchaClient {
     },
     async signIn(wanted) {
       await failOnce("sign-in");
+      earlier ||= !signedOut;
       signedOut = true;
       save({ access: wanted, url: new URL("/src/fake/approve.html", globalThis.location?.href ?? "http://127.0.0.1").href, codeCommand: COMMANDS[wanted], problem: null });
       waitForApproval();
       publish();
     },
+    async cancelSignIn() {
+      await pause(200);
+      approvals?.close();
+      signedOut = !earlier;
+      save(null);
+      publish();
+    },
     async signOut() {
       await failOnce("sign-out");
       approvals?.close();
+      earlier = false;
       signedOut = true;
       save(null);
       publish();
@@ -230,7 +241,7 @@ export function createFakeClient(demo: Scenario | null): OrchaClient {
     async changes(id) {
       await request(150, id, "read");
       const a = find(id);
-      if (a.changes === "none" || a.status === "idle") return [];
+      if (a.changes !== "own" || a.status === "idle") return [];
       const all = changesOf(id, small);
       return a.status === "done" ? all.filter((c) => c.kind === "commit") : all;
     },

@@ -99,26 +99,23 @@ function Approve({ signIn, onNext, onCode }: { signIn: SignIn; onNext: () => voi
   );
 }
 
-function Wait({ signIn, onApprove, onCode }: { signIn: SignIn; onApprove: () => void; onCode: () => void }) {
+function Wait({ signIn }: { signIn: SignIn }) {
   return (
     <>
       <p role="status">Waiting for T3 Code. Orcha notices your approval by itself and then shows your agents here. There is nothing more to do in this tab.</p>
-      <p className="quiet">Nothing happening? Check that you chose {T3_LABEL[signIn.access]} and pressed Approve.</p>
-      <div className="setup-actions">
-        <button type="button" className="button" onClick={onApprove}>Back to approving</button>
-        <button type="button" className="button" onClick={onCode}>Get a new code</button>
-      </div>
+      <p className="quiet">Nothing happening? Check that you chose {T3_LABEL[signIn.access]} and pressed Approve. You can go back to any step.</p>
     </>
   );
 }
 
-function Steps({ signIn, step, onStep, onChange, onRestart, busy, failed }: {
-  signIn: SignIn; step: Step; onStep: (step: Step) => void; onChange: () => void; onRestart: () => void; busy: boolean; failed: string | null;
+function Steps({ signIn, step, onStep, onChange, onRestart, onCancel, busy, failed }: {
+  signIn: SignIn; step: Step; onStep: (step: Step) => void; onChange: () => void; onRestart: () => void; onCancel: () => Promise<void>; busy: boolean; failed: string | null;
 }) {
   // A failed attempt cannot be continued, so the one thing to do is start again from the code.
   const problem = signIn.problem ?? (webLink(signIn.url) ? null : "Orcha didn’t get a page it can open.");
   const current = problem ? 1 : step;
   const heading = useRef<HTMLHeadingElement>(null);
+  const [cancelFailed, setCancelFailed] = useState<string | null>(null);
   useEffect(() => heading.current?.focus(), [current, problem]);
 
   return (
@@ -145,13 +142,17 @@ function Steps({ signIn, step, onStep, onChange, onRestart, busy, failed }: {
                 ) : n === 2 ? (
                   <Approve signIn={signIn} onNext={() => onStep(3)} onCode={() => onStep(1)} />
                 ) : (
-                  <Wait signIn={signIn} onApprove={() => onStep(2)} onCode={() => onStep(1)} />
+                  <Wait signIn={signIn} />
                 )}
               </div>
             )}
           </li>
         ))}
       </ol>
+      {cancelFailed ? <p className="problem" role="alert">Couldn’t cancel. {cancelFailed}</p> : null}
+      <div className="setup-actions">
+        <button type="button" className="button" onClick={() => { setCancelFailed(null); onCancel().catch((cause: unknown) => setCancelFailed(reasonOf(cause))); }}>Cancel</button>
+      </div>
     </>
   );
 }
@@ -196,13 +197,21 @@ export function FirstRun({ signIn, client }: { signIn: SignIn | null; client: Or
     }
   }
 
+  async function cancel() {
+    await client.cancelSignIn();
+    goTo(1);
+    // Only seen when there is no earlier sign-in to return to.
+    setAccess("read-only");
+    setChoosing(true);
+  }
+
   return (
     <div className="setup">
       <div>
         <h2 ref={heading} tabIndex={-1}>Connect Orcha to T3 Code</h2>
         <p className="setup-intro">Orcha shows the agents that T3 Code runs on this computer. It needs your permission first.</p>
         {steps ? (
-          <Steps signIn={steps} step={step} onStep={goTo} onChange={() => { setAccess(steps.access); setFailed(null); setChoosing(true); }} onRestart={() => void start(steps.access)} busy={busy} failed={failed} />
+          <Steps signIn={steps} step={step} onStep={goTo} onChange={() => { setAccess(steps.access); setFailed(null); setChoosing(true); }} onRestart={() => void start(steps.access)} onCancel={cancel} busy={busy} failed={failed} />
         ) : (
           <Choose
             signIn={signIn}
