@@ -4,11 +4,17 @@ import type { Agent, AgentStatus, Snapshot, TokenUsage } from "../shared/contrac
 export const SCENARIOS = {
   team: "Small team",
   large: "36 agents",
+  moving: "36 agents, changing",
+  waiting: "Waiting for you",
   "read-only": "Read-only",
   empty: "No agents",
   "signed-out": "First run",
+  "sign-in-problem": "First run, code expired",
   loading: "Connecting",
   disconnected: "Disconnected",
+  "never-connected": "Disconnected from the start",
+  errors: "Requests fail",
+  "no-usage": "No usage data",
 } as const;
 export type Scenario = keyof typeof SCENARIOS;
 
@@ -47,6 +53,15 @@ const SMALL: readonly Agent[] = [
   agent({ id: "explore", title: "Find old checkout code", role: "worker", parentId: "storefront", status: "done", canMessage: false, branch: null, changes: "shared", updatedAt: ago(41) }),
 ];
 
+/** One of each way an agent can wait for the person, plus agents that cannot be messaged. */
+function waiting(): readonly Agent[] {
+  return SMALL.map((a): Agent => {
+    if (a.id === "webhooks") return { ...a, status: "needs-you", waitingFor: "approval" };
+    if (a.id === "refunds" || a.id === "address") return { ...a, status: "needs-you", waitingFor: "question" };
+    return a;
+  });
+}
+
 function large(): readonly Agent[] {
   const areas = ["Accounts", "Search", "Inventory", "Shipping", "Reports"];
   const jobs = ["Data model", "API routes", "Screens", "Tests", "Migration", "Error states"];
@@ -72,14 +87,15 @@ export function addTokens(agents: readonly Agent[]): TokenUsage {
 }
 
 export function snapshotOf(agents: readonly Agent[], access: Snapshot["access"]): Snapshot {
+  const counted = agents.some((a) => a.tokens !== null);
   return {
     capturedAt: new Date().toISOString(),
     access,
     agents,
     usage: {
-      today: addTokens(agents),
-      partial: agents.some((a) => a.tokens === null),
-      limits: [
+      today: counted ? addTokens(agents) : null,
+      partial: counted && agents.some((a) => a.tokens === null),
+      limits: !counted ? [] : [
         { label: "5-hour limit", remainingPercent: 64, resetsAt: new Date(Date.now() + 97 * 60_000).toISOString() },
         { label: "Weekly limit", remainingPercent: 81, resetsAt: new Date(Date.now() + 4 * 86_400_000).toISOString() },
       ],
@@ -88,7 +104,9 @@ export function snapshotOf(agents: readonly Agent[], access: Snapshot["access"])
 }
 
 export function agentsFor(scenario: Scenario): readonly Agent[] {
-  if (scenario === "large") return large();
+  if (scenario === "large" || scenario === "moving") return large();
   if (scenario === "empty") return [];
+  if (scenario === "waiting") return waiting();
+  if (scenario === "no-usage") return SMALL.map((a) => ({ ...a, tokens: null }));
   return SMALL;
 }
