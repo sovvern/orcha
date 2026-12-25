@@ -30,6 +30,9 @@ const backend: OrchaClient = {
     return () => void listeners.delete(listener);
   },
   signIn: async () => {},
+  cancelSignIn: async () => {
+    throw new Error("Cancelled by the server.");
+  },
   signOut: async () => {},
   questions: async () => [],
   answer: async () => {},
@@ -200,4 +203,9 @@ it("returns results and rejects with plain messages", async () => {
   await expect(client.sendMessage("a", "Hi")).rejects.toThrow("This agent can't be messaged.");
   await server.close();
   await expect(client.messages("a")).rejects.toThrow(STOPPED);
+});
+
+it("passes a cancelled sign-in on to the server", async () => {
+  openPage(server.url);
+  await expect(createHttpClient(FAST).cancelSignIn()).rejects.toThrow("Cancelled by the server.");
 });

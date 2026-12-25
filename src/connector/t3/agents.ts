@@ -58,7 +58,12 @@ export function buildTeam(
 
   // Subagents inside a session do not turn their parent into a manager.
   const managing = new Set(threads.filter((thread) => !thread.readOnly).map((thread) => parents.get(thread.threadId)?.id));
-  const roleOf = (id: string): AgentRole => (!parents.has(id) ? "lead" : managing.has(id) ? "manager" : "worker");
+  const roleOf = (id: string): AgentRole => {
+    const parent = parents.get(id);
+    if (!parent) return "lead";
+    // An agent that was launched as its own thread leads a part of the work, even before it has workers.
+    return parent.source === "inferred" || managing.has(id) ? "manager" : "worker";
+  };
 
   const shown = new Set<string>();
   for (const thread of threads) {

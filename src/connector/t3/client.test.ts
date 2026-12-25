@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { ConnectionState, Snapshot } from "../../shared/contract";
-import { createT3Client, type T3Client } from "./client";
+import { createT3Client, pauseAfter, type T3Client } from "./client";
 import { type FakeT3, item, startFakeT3, thread } from "./fakeT3";
 import { findT3, NOT_RUNNING } from "./runtime";
 import { createTokenStore, orchaFolder } from "./tokenStore";
@@ -398,4 +398,96 @@ test("finds T3's port, and only ever on this computer", async () => {
   expect(await findT3(folder)).toBe("http://127.0.0.1:4000");
   await writeFile(file, JSON.stringify({ port: "4000@evil.example" }));
   await expect(findT3(folder)).rejects.toThrow(NOT_RUNNING);
+});
+
+test("cancelling a first sign-in goes back to signed out, twice too, and closes its address", async () => {
+  start();
+  await client.signIn("messaging");
+  const { url } = await link();
+  await Promise.all([client.cancelSignIn(), client.cancelSignIn()]);
+  expect(state()).toEqual({ kind: "signed-out", signIn: null });
+  await client.cancelSignIn();
+  expect(state()).toEqual({ kind: "signed-out", signIn: null });
+  await expect(fetch(fake.decide(url, true))).rejects.toThrow();
+  expect(fake.tokens.size).toBe(0);
+});
+
+test("cancelling a change of access goes back to the earlier connection and keeps it live", async () => {
+  await connect("read-only");
+  const tokens = [...fake.tokens];
+  await client.signIn("messaging");
+  await link();
+  await client.cancelSignIn();
+  expect(state()).toMatchObject({ kind: "connected", snapshot: { access: "read-only" } });
+  fake.threads.push(thread("new"));
+  await vi.waitFor(() => expect((state() as { snapshot: Snapshot }).snapshot.agents).toHaveLength(4));
+  expect([...fake.tokens]).toEqual(tokens);
+  expect(fake.revoked).toEqual([]);
+});
+
+test("cancelling while the link is still being made leaves no link behind", async () => {
+  await connect("read-only");
+  const starting = client.signIn("messaging");
+  await client.cancelSignIn();
+  await starting;
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  expect(state()).toMatchObject({ kind: "connected", snapshot: { access: "read-only" } });
+});
+
+test("cancelling before the first look finds a saved sign-in again", async () => {
+  await connect("read-only");
+  client.close();
+  client = create();
+  states = [];
+  await client.signIn("messaging");
+  start();
+  await link();
+  await client.cancelSignIn();
+  expect((await until("connected")).snapshot.access).toBe("read-only");
+});
+
+test("cancelling as the approval arrives ends in one clear state with one valid token", async () => {
+  // The delay decides whether the cancel lands before, during or after the exchange of the code.
+  for (const delay of [0, 1, 2, 4, 8, 16]) {
+    await connect("read-only");
+    await client.signIn("messaging");
+    const approved = fetch(fake.decide((await link()).url, true)).catch(() => {});
+    await new Promise((resolve) => setTimeout(resolve, delay));
+    await client.cancelSignIn();
+    await approved;
+    const { snapshot } = await until("connected");
+    await vi.waitFor(() => expect(fake.tokens.size).toBe(1));
+    const saved = JSON.parse(await readFile(join(folder, "sign-in.json"), "utf8"));
+    expect(fake.tokens.has(saved.token)).toBe(true);
+    expect(saved.access).toBe(snapshot.access);
+    await client.signOut();
+  }
+});
+
+test("finds questions that the thread itself does not mention", async () => {
+  fake.threads[0] = { ...fake.threads[0]!, waitingForInput: true, hideQuestions: true, questions: { r1: [{ id: "one", question: "Ship it?", options: [] }] } };
+  fake.threads[1] = { ...fake.threads[1]!, waitingForInput: true };
+  const { agents } = await connect();
+  expect(agents[0]!.waitingFor).toBe("question");
+  expect(agents[1]!.waitingFor).toBe("approval");
+  expect(await client.questions("lead")).toHaveLength(1);
+});
+
+test("waits longer when T3 is slow, but never more than half a minute", () => {
+  expect(pauseAfter(5, 2_000)).toBe(2_000);
+  expect(pauseAfter(1_000, 2_000)).toBe(10_000);
+  expect(pauseAfter(3_600_000, 2_000)).toBe(30_000);
+});
+
+test("explains refusals without T3's own wording, and asks for enough choices", async () => {
+  const options = [{ label: "A", description: "" }, { label: "B", description: "" }];
+  fake.threads[0] = { ...fake.threads[0]!, waitingForInput: true, questions: { r1: [{ id: "many", question: "Which?", options, multiSelect: true, minSelections: 2 }] } };
+  await connect();
+  await expect(client.answer("lead", "r1", { many: ["A"] })).rejects.toThrow("Choose at least 2 answers.");
+  fake.respondFailure = { code: "runtime_mode_escalation_denied", message: "Thread x-1 is above" };
+  await expect(client.answer("lead", "r1", { many: ["A", "B"] })).rejects.toThrow("choose Full access");
+  fake.sendFailure = { code: "orchestration_error", message: "Unable to send to thread x-1" };
+  await expect(client.sendMessage("lead", "Hi")).rejects.toThrow("Open T3 Code to see why");
+  fake.sendFailure = { code: "thread_not_found", message: "x-1" };
+  await expect(client.sendMessage("lead", "Hi")).rejects.toThrow("This agent no longer exists.");
 });

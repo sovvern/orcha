@@ -51,6 +51,7 @@ export function createFakeClient(scenario: Scenario): OrchaClient {
   const listeners = new Set<(state: ConnectionState) => void>();
   const sent = new Map<string, Message[]>();
   let timer: ReturnType<typeof setInterval> | undefined;
+  let approval: ReturnType<typeof setTimeout> | undefined;
 
   const state = (): ConnectionState => {
     if (signedOut) return { kind: "signed-out", signIn };
@@ -89,15 +90,22 @@ export function createFakeClient(scenario: Scenario): OrchaClient {
       };
     },
     async signIn(wanted) {
-      access = wanted;
+      clearTimeout(approval);
       signIn = { access: wanted, url: "about:blank", codeCommand: "t3 auth pairing create --ttl 15m", problem: null };
       publish();
-      setTimeout(() => {
+      approval = setTimeout(() => {
+        access = wanted;
         signedOut = false;
         publish();
       }, 6_000);
     },
+    async cancelSignIn() {
+      clearTimeout(approval);
+      signIn = null;
+      publish();
+    },
     async signOut() {
+      clearTimeout(approval);
       signedOut = true;
       signIn = null;
       publish();

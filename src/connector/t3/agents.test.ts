@@ -29,6 +29,12 @@ test("works out parents and roles from the tree", () => {
   expect(agent("inner")).toMatchObject({ role: "worker", parentId: "worker", canMessage: false, changes: "shared" });
 });
 
+test("a launched agent is a manager before it has workers", () => {
+  const { agent } = build([thread("lead", { updatedAt: ago(0) }), thread("launched", { updatedAt: ago(0) }), worker("delegated", "lead")], { launched: "lead", delegated: "lead" });
+  expect(agent("launched")!.role).toBe("manager");
+  expect(agent("delegated")!.role).toBe("worker");
+});
+
 test("never builds a loop, and treats a fork as independent", () => {
   const { agent } = build([worker("child", "top"), thread("top", { updatedAt: ago(0) }), thread("fork", { parentThreadId: "top", relationshipToParent: "fork", updatedAt: ago(0) }), thread("self", { updatedAt: ago(0) })], { top: "child", self: "self" });
   expect(agent("top")).toMatchObject({ parentId: null, role: "lead" });

@@ -1,7 +1,6 @@
 #!/usr/bin/env node
-import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { chmod, mkdir, rm, writeFile } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { createGitReader } from "../connector/git";
@@ -10,6 +9,7 @@ import { findT3 } from "../connector/t3/runtime";
 import { createTokenStore, orchaFolder } from "../connector/t3/tokenStore";
 import { createUsageReader } from "../connector/usage";
 import { startServer } from "../server";
+import { openBrowser } from "./browser";
 
 const HELP = `Orcha shows your T3 Code agents as a live map in your browser.
 
@@ -35,12 +35,11 @@ async function main() {
   const running = await findT3().then(answers, () => false);
   if (!running) console.log("T3 Code isn't running. Start it, and Orcha will connect by itself.\n");
   console.log(`Orcha is open at ${server.url}\nThis address is private to you, so don't share it.\nKeep this window open. Press Ctrl+C to stop.`);
-  const page = join(orchaFolder(), `open-${process.pid}.html`);
-  if (options.open) await openBrowser(server.url, page).catch(() => {});
+  const page = options.open ? await openBrowser(server.url, orchaFolder()).catch(() => null) : null;
 
   const stop = () => {
     client.close();
-    void Promise.allSettled([server.close(), rm(page, { force: true })]).then(() => process.exit(0));
+    void Promise.allSettled([server.close(), page && rm(page, { force: true })]).then(() => process.exit(0));
   };
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
@@ -61,18 +60,6 @@ const answers = (origin: string) =>
     (response) => response.ok,
     () => false,
   );
-
-async function openBrowser(url: string, page: string) {
-  // Without a browser the printed address is enough.
-  const run = (command: string, ...args: string[]) => spawn(command, args, { stdio: "ignore", detached: true }).once("error", () => {}).unref();
-  if (process.platform === "win32") return run("rundll32", "url.dll,FileProtocolHandler", url);
-  // Other people on a Mac or Linux computer can see the arguments of programs, and the address holds
-  // the secret. So open a page that only the owner can read, which leads to the address.
-  await mkdir(orchaFolder(), { recursive: true, mode: 0o700 });
-  await chmod(orchaFolder(), 0o700);
-  await writeFile(page, `<!doctype html><meta http-equiv="refresh" content="0;url=${url}"><title>Orcha</title>`, { mode: 0o600 });
-  run(process.platform === "darwin" ? "open" : "xdg-open", page);
-}
 
 main().catch((error: Error) => {
   console.error(error.message);

@@ -31,6 +31,8 @@ const PROJECTS_INTERVAL = 60_000;
 /** A working agent changes every second, but its branch and folder hardly ever do. */
 const DETAILS_INTERVAL = 10_000;
 const LONGEST_PAUSE = 30_000;
+/** Never keep T3 busy for more than about a tenth of the time, but never wait very long either. */
+export const pauseAfter = (took: number, interval: number) => Math.min(LONGEST_PAUSE, Math.max(interval, took * 10));
 const NO_TEAM: Team = { agents: [], folders: new Map(), usage: { own: new Map(), folders: [] } };
 const READERS = 6;
 const READ_ONLY = "Orcha is connected as read-only.";
@@ -169,13 +171,24 @@ export function createT3Client({ findT3, store, usage, git, interval = 2_000 }: 
     const began = Date.now();
     polling = poll().finally(() => {
       polling = null;
-      // Never keep T3 busy for more than about a tenth of the time.
-      schedule(Math.min(LONGEST_PAUSE, Math.max(interval, (Date.now() - began) * 10)));
+      schedule(pauseAfter(Date.now() - began, interval));
     });
   };
   /** Look again right after a change the person made, once any look already under way is over. */
   const refreshSoon = () => {
     void (polling ?? Promise.resolve()).then(() => schedule(0));
+  };
+
+  /** Leaves the sign-in screen: back to the earlier sign-in, or to signed-out without one. */
+  const leaveSignIn = async () => {
+    const started = era;
+    const earlier = connection !== null || (await store.load()) !== null;
+    if (started !== era || closed) return;
+    if (state.kind === "signed-out") {
+      if (!earlier) publish({ kind: "signed-out", signIn: null });
+      else publish(last ? { kind: "connected", snapshot: last } : { kind: "connecting" });
+    }
+    refreshSoon();
   };
 
   const beginSignIn = async (access: Access, problem: string | null) => {
@@ -189,11 +202,7 @@ export function createT3Client({ findT3, store, usage, git, interval = 2_000 }: 
       origin = await findT3();
       next = await startSignIn(origin, access);
     } catch (error) {
-      if (started === era) {
-        // An earlier connection carries on. Without one, a cancelled link disappears.
-        if (state.kind === "signed-out") publish(connection === null ? { kind: "signed-out", signIn: null } : { kind: "connecting" });
-        refreshSoon();
-      }
+      if (started === era) await leaveSignIn();
       throw error;
     }
     if (started !== era || closed) return next.cancel();
@@ -261,6 +270,13 @@ export function createT3Client({ findT3, store, usage, git, interval = 2_000 }: 
       };
     },
     signIn: (access) => beginSignIn(access, null),
+    async cancelSignIn() {
+      // If the approval was just accepted there is no attempt left, and its connection stays.
+      era++;
+      attempt?.cancel();
+      attempt = null;
+      await leaveSignIn();
+    },
     async signOut() {
       era++;
       attempt?.cancel();

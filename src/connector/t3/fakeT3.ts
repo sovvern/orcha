@@ -10,6 +10,8 @@ export interface FakeThread extends Thread {
   readonly worktreePath: string | null;
   readonly items: readonly TimelineItem[];
   readonly questions?: Readonly<Record<string, readonly PendingQuestion[]>>;
+  /** T3 leaves some providers' questions out of the thread itself. */
+  readonly hideQuestions?: boolean;
   readonly pulls?: readonly ThreadPullRequest[];
 }
 
@@ -62,6 +64,7 @@ export async function startFakeT3() {
     /** Moves the last thread to the front after the first page, as an update there would. */
     moveOnce: false,
     sendFailure: null as { code: string; message: string } | null,
+    respondFailure: null as { code: string; message: string } | null,
     /** What T3's page does when the person approves or declines. Returns the address it sends the browser to. */
     decide(url: string, approve: boolean, changes: Record<string, string> = {}) {
       const asked = new URL(url).searchParams;
@@ -113,7 +116,7 @@ export async function startFakeT3() {
         return { ...one, text: rest.slice(0, size), textTruncated: more, ...(more ? { nextTextOffset: offset + size } : {}) };
       };
       const limit = Number(input.limit ?? 10);
-      const detail = { ...found, archived: false, pendingQuestionRequestIds: Object.keys(found.questions ?? {}) };
+      const detail = { ...found, archived: false, pendingQuestionRequestIds: found.hideQuestions ? [] : Object.keys(found.questions ?? {}) };
       if (input.itemId) return ok({ thread: detail, items: found.items.filter((one) => one.itemId === input.itemId).map((one) => cut(one, Number(input.textOffset ?? 0))) });
       if (input.afterPosition !== undefined) return ok({ thread: detail, items: found.items.slice(0, limit).map((one) => cut(one)) });
       const older = found.items.filter((one) => one.position < Number(input.beforePosition ?? Infinity));
@@ -126,6 +129,7 @@ export async function startFakeT3() {
       if (input.action === "list") return ok({ requestIds: Object.keys(found.questions ?? {}) });
       const questions = found.questions?.[String(input.requestId)];
       if (!questions) return refuse("invalid_request", "No such request.");
+      if (input.action === "respond" && fake.respondFailure) return refuse(fake.respondFailure.code, fake.respondFailure.message);
       return ok(input.action === "read" ? { requestId: input.requestId, questions } : { sequence: 1 });
     }
     return refuse("invalid_request", "Unknown tool.");
