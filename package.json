@@ -7,9 +7,16 @@
   "engines": {
     "node": ">=22"
   },
+  "bin": {
+    "orcha-map": "dist/cli/main.js"
+  },
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build --outDir dist/app && vite build --ssr src/cli/main.ts --outDir dist/cli",
+    "start": "node dist/cli/main.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
